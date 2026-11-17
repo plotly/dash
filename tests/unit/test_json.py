@@ -1,6 +1,8 @@
 import datetime
 import decimal
+import importlib
 import json
+import sys
 
 import numpy as np
 import pandas as pd
@@ -9,14 +11,17 @@ import plotly.io as pio
 import pytest
 from plotly.io.json import to_json_plotly
 
+from dash import _json as dash_json
 from dash import dcc, html
 from dash._utils import to_json
 
 
-@pytest.fixture(params=["orjson", "json"])
-def engine(request):
+@pytest.fixture(params=["orjson", "json", "orjson-no-msgspec", "json-no-msgspec"])
+def engine(request, monkeypatch):
+    if request.param.endswith("-no-msgspec"):
+        monkeypatch.setattr("dash._json.msgspec", None)
     original = pio.json.config.default_engine
-    pio.json.config.default_engine = request.param
+    pio.json.config.default_engine = request.param.split("-")[0]
     yield request.param
     pio.json.config.default_engine = original
 
@@ -55,6 +60,8 @@ def test_json001_matches_plotly(engine, name):
 
 
 def test_json002_converts_only_the_values_it_cannot_take(engine, monkeypatch):
+    if engine == "json-no-msgspec":
+        pytest.skip("plotly walks every value")
     visited = []
     walk = pio._json.clean_to_json_compatible
 
@@ -100,15 +107,28 @@ def test_json004_unserializable_raises_type_error(engine, value):
     [decimal.Decimal("NaN"), decimal.Decimal("-Infinity"), np.datetime64("NaT")],
 )
 def test_json005_non_finite_values_are_null(engine, value):
-    if engine == "orjson" and isinstance(value, np.datetime64):
+    if engine.startswith("orjson") and isinstance(value, np.datetime64):
         pytest.skip("orjson writes NaT, as plotly does")
     assert json.loads(to_json({"v": [value]})) == {"v": [None]}
 
 
 def test_json006_circular_values_raise_value_error(engine):
-    if engine == "orjson":
+    if engine.startswith("orjson"):
         pytest.skip("orjson raises RecursionError, as plotly does")
     circular = []
     circular.append(circular)
     with pytest.raises(ValueError):
         to_json(circular)
+
+
+def test_json007_imports_without_msgspec(monkeypatch):
+    monkeypatch.setitem(sys.modules, "msgspec", None)
+    monkeypatch.setattr(pio.json.config, "default_engine", "json")
+    try:
+        module = importlib.reload(dash_json)
+        assert module.msgspec is None
+        payload = {"v": VALUES["component"], "t": VALUES["timestamp"]}
+        assert module.to_json(payload) == to_json_plotly(payload)
+    finally:
+        monkeypatch.undo()
+        importlib.reload(dash_json)

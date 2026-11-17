@@ -3,11 +3,15 @@
 plotly's ``to_json_plotly`` hands the whole payload to orjson, and when one
 value is not orjson-native (a component, a figure, a ``pd.Timestamp``) it
 walks every value in Python and dumps again. Here the encoder converts only
-the values it cannot take itself: orjson when installed, otherwise msgspec,
-which Dash already depends on. Anything either fails on goes to plotly, so the
-output and the errors stay plotly's.
+the values it cannot take itself: orjson when installed, otherwise msgspec
+(``dash[shared_storage]``) when installed. With neither, or for anything
+either fails on, plotly does the work, so the output and the errors stay
+plotly's.
 """
-import msgspec
+try:
+    import msgspec
+except ImportError:
+    msgspec = None  # type: ignore[assignment]
 
 # pylint: disable-next=import-error
 from _plotly_utils.optional_imports import get_module  # type: ignore[import-untyped]
@@ -75,7 +79,19 @@ def _msgspec_hook(value):
     return _convert(value, native=False)
 
 
-_msgspec_encoder = msgspec.json.Encoder(enc_hook=_msgspec_hook, decimal_format="number")
+if msgspec is not None:
+    _msgspec_encoder = msgspec.json.Encoder(
+        enc_hook=_msgspec_hook, decimal_format="number"
+    )
+    _ENCODE_ERRORS: tuple = (
+        TypeError,
+        ValueError,
+        OverflowError,
+        RecursionError,
+        msgspec.MsgspecError,
+    )
+else:
+    _ENCODE_ERRORS = (TypeError, ValueError, OverflowError, RecursionError)
 
 
 def to_json(value):
@@ -84,6 +100,8 @@ def to_json(value):
         if config.default_engine != "json"
         else None
     )
+    if orjson is None and msgspec is None:
+        return to_json_plotly(value)
     try:
         if orjson is not None:
             out = orjson.dumps(
@@ -96,6 +114,6 @@ def to_json(value):
             # msgspec writes Decimal as is, so a NaN or Infinity value or a
             # Decimal dict key gives invalid JSON. Checking the syntax is cheap.
             msgspec.json.decode(out, type=msgspec.Raw)
-    except (TypeError, ValueError, OverflowError, RecursionError, msgspec.MsgspecError):
+    except _ENCODE_ERRORS:
         return to_json_plotly(value)
     return _safe(out.decode("utf8"), _swap_orjson)

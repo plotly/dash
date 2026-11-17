@@ -8,9 +8,13 @@ from dash import Dash, Input, Output, State, dcc, html
 from tests.integration.utils import json_engine
 
 
-@pytest.mark.parametrize("engine", ["json", "orjson"])
-def test_cbsr001_figure_component_and_timestamp_in_one_response(dash_duo, engine):
-    with json_engine(engine):
+@pytest.mark.parametrize("engine", ["json", "orjson", "json-no-msgspec"])
+def test_cbsr001_figure_component_and_timestamp_in_one_response(
+    dash_duo, engine, monkeypatch
+):
+    if engine == "json-no-msgspec":
+        monkeypatch.setattr("dash._json.msgspec", None)
+    with json_engine(engine.split("-")[0]):
         app = Dash()
         app.layout = html.Div(
             [
