@@ -3,7 +3,7 @@ import {createAction} from 'redux-actions';
 import {addRequestedCallbacks} from './callbacks';
 import {getAppState} from '../reducers/constants';
 import {getAction} from './constants';
-import * as cookie from 'cookie';
+import {parseCookie} from 'cookie';
 import {validateCallbacksToLayout} from './dependencies';
 import {
     includeObservers,
@@ -13,6 +13,7 @@ import {
 } from './dependencies_ts';
 import {computePaths, getPath} from './paths';
 import {recordUiEdit} from '../persistence';
+import {isPathOrDescendant, stringifyPath} from '../wrapper/wrapping';
 
 export const onError = createAction(getAction('ON_ERROR'));
 export const setAppLifecycle = createAction(getAction('SET_APP_LIFECYCLE'));
@@ -30,6 +31,19 @@ export const onPropChange = createAction(getAction('ON_PROP_CHANGE'));
 export const resetComponentState = createAction(
     getAction('RESET_COMPONENT_STATE')
 );
+
+export function resetDescendantHashes(itempath) {
+    return (dispatch, getState) => {
+        const prefix = stringifyPath(itempath);
+        if (
+            Object.keys(getState().layoutHashes).some(key =>
+                isPathOrDescendant(key, prefix)
+            )
+        ) {
+            dispatch(resetComponentState({itempath}));
+        }
+    };
+}
 
 export function updateProps(payload) {
     return (dispatch, getState) => {
@@ -77,7 +91,7 @@ export function getCSRFHeader(config) {
     try {
         const tokenName = (config && config.csrf_token_name) || '_csrf_token';
         const headerName = (config && config.csrf_header_name) || 'X-CSRFToken';
-        const cookies = cookie.parse(document.cookie);
+        const cookies = parseCookie(document.cookie);
         const token = cookies[tokenName];
         if (!token) {
             return {};

@@ -187,6 +187,7 @@ The backend system uses an abstract interface:
 - `FastAPIRequestAdapter` - Uses context variable for current request
 - `FastAPIResponseAdapter` - Uses Starlette responses
 - `DashMiddleware` - Consolidated ASGI middleware for request handling
+  - Runs `before_request` hooks on every HTTP route (user routes, assets, mounted apps) and the WebSocket handshake; a non-None hook result is sent as the response, like Flask. Only Dash's own routes get their JSON body pre-read, timing recorded and Dash's error handling. Quart registers the same hooks as `before_websocket` too.
 - Runs with uvicorn, supports hot reload
 - Built-in GZip compression
 
@@ -597,7 +598,7 @@ cache_manager = DiskcacheManager(
 4. **Completion**: When job finishes, poll returns final result
 5. **Cleanup**: Results cleared from cache (unless `cache_by` specified)
 
-Cache key is SHA256 hash of: function source + arguments + triggered inputs + cache_by values.
+Cache key is SHA256 hash of: callback key + function source + arguments + triggered inputs + cache_by values. Without `cache_by` a random nonce is added, so every run gets its own key: the job runs with the requester's context, so two users with equal inputs must never share a result. Diskcache writes those uncached entries with a one day expiry (`UNCACHED_RESULT_EXPIRE`) so results nobody polls for do not pile up; Celery's result backend already expires them.
 
 ### Key Files
 
@@ -727,7 +728,7 @@ Special handling for Colab:
 - `prevent_initial_callbacks` - Skip callbacks on load (default: `False`)
 - `background_callback_manager` - DiskcacheManager or CeleryManager
 - `on_error` - Global callback error handler
-- `shared_storage` - Cross-process state + pub/sub backend (default: `LocalSharedStorage`). Pass `None` to disable, or a `BaseSharedStorage` subclass/instance to swap. See [Shared Storage](#shared-storage).
+- `shared_storage` - Cross-process state + pub/sub backend (default: off). Pass `LocalSharedStorage` to enable, or a `BaseSharedStorage` subclass/instance to swap. See [Shared Storage](#shared-storage).
 
 **WebSocket Callbacks:**
 - `websocket_callbacks` - Enable WebSocket for all callbacks (default: `False`). Requires FastAPI backend.
@@ -820,7 +821,9 @@ channel. Unlike `dcc.Store` (which lives in the browser), shared storage lives
 on the server and lets callbacks running in different workers see the same keys
 and topics without standing up an external service like Redis.
 
-Enabled by default on every app. It starts lazily on first use, so it costs
+Opt-in: off unless the app passes `shared_storage=` or `DASH_SHARED_STORAGE`
+is set, so existing deployments do not grow a socket owner or a streaming
+downlink on upgrade. Once enabled it starts lazily on first use, so it costs
 nothing until touched.
 
 ### Accessing It
@@ -836,13 +839,21 @@ def handler(n):
     return store.get("clicks", 0)
 
 # Or off the app directly:
-app = dash.Dash()
+app = dash.Dash(shared_storage=dash.LocalSharedStorage)
 app.shared_storage.set("key", {"any": "json-compatible value"})
 ```
 
 Values (and published messages) must be **JSON-compatible** — dict / list / str
 / int / float / bool / None — the same constraint as `dcc.Store` and callback
-outputs. Messages are encoded with `msgspec` (msgpack), a hard dependency.
+outputs. Messages are encoded with `msgspec` (msgpack) from the
+`dash[shared_storage]` extra (also pulled in by `dash[diskcache]` and
+`dash[redis]`). Without it, `LocalSharedStorage` in `"memory"` mode still works
+and its socket transport falls back to stdlib JSON (both ends run the same
+install, so they always agree). JSON turns non-string dict keys into strings and
+cannot carry `bytes`, so keep values strictly JSON-shaped. Everything that
+writes encoded bytes somewhere lasting (the persistent modes, Diskcache, Redis)
+raises an `ImportError` naming the extra that brings it instead, so a stored
+format never depends on what happens to be installed.
 
 ### API
 
@@ -895,7 +906,7 @@ more than one container/pod (see [Deployment Topology](#deployment-topology-and-
 
 | Backend | Backing store | Reaches | Extra |
 |---------|---------------|---------|-------|
-| `LocalSharedStorage` *(default)* | in-memory, owner-elected socket | one **container** (all its workers) | none |
+| `LocalSharedStorage` | in-memory, owner-elected socket | one **container** (all its workers) | none (`dash[shared_storage]` for the persistent modes) |
 | `DiskcacheSharedStorage` | a `diskcache.Cache` | one **host** (all processes sharing the dir) | `dash[diskcache]` |
 | `RedisSharedStorage` | Redis (Streams for pub/sub) | **any** process/container/pod | `dash[redis]` |
 
@@ -909,14 +920,21 @@ from dash._shared_storage import (
     LocalSharedStorage, DiskcacheSharedStorage, RedisSharedStorage,
 )
 
-Dash(shared_storage=LocalSharedStorage)                       # default
+Dash()                                                        # disabled (default)
+Dash(shared_storage=LocalSharedStorage)
 Dash(shared_storage=DiskcacheSharedStorage(directory="/tmp/ss"))
 Dash(shared_storage=RedisSharedStorage(url="redis://host:6379"))
-Dash(shared_storage=None)                                     # disabled
 ```
 
 When disabled, accessing `app.shared_storage` / `dash.ctx.shared_storage`
-raises `SharedStorageError`.
+raises `SharedStorageError`. Streaming callbacks over HTTP need it: server setup
+raises `StreamCallbackError` naming them (`_validate.validate_stream_callbacks`),
+so an app cannot stream on a fallback locally and then break once deployed.
+WebSocket streaming callbacks (`websocket_callbacks=True` or `websocket=True`
+on a backend with `websocket_capability`, i.e. FastAPI or Quart) send frames on
+the socket and do not need it; on Flask those flags change nothing and the check
+still applies. Browsers without `SharedWorker` do not use the WebSocket
+transport and stream over HTTP, one connection per stream.
 
 **`LocalSharedStorage`** — in-memory, no external service. On first use every
 worker races to become the single **owner** for the machine by binding a stable
@@ -983,11 +1001,17 @@ the replay window; a subscriber past the trimmed floor gets `SharedStorageGap`).
 Redis is the single source of truth, so no owner election. Pass a `url`
 (defaults to `$REDIS_URL`) or an existing `client` to reuse a connection pool.
 This is the only backend correct for **horizontally-scaled, multi-pod**
-deployments.
+deployments. On an event loop it uses `redis.asyncio` (one client per loop),
+and one reader task per loop serves every async subscription with a single
+multi-stream `XREAD`; a new subscription interrupts it through a private wake
+stream. Never park a blocking read in the executor per subscription: at a dozen
+open downlinks that starved every other store call in the worker (25-50% failed
+streams at 25 browsers on uvicorn `--workers 4`). Diskcache's async
+subscriptions likewise poll without blocking and sleep on the loop.
 
 ### Deployment Topology and Shared Storage
 
-The default `LocalSharedStorage` is **per-container**: its socket/loopback
+`LocalSharedStorage` is **per-container**: its socket/loopback
 election only reaches processes in the same network + filesystem namespace.
 
 - **Single process / single pod** (e.g. Plotly Cloud apps): fine — one owner,
@@ -1003,16 +1027,16 @@ election only reaches processes in the same network + filesystem namespace.
 A hosting platform can switch the backend without editing the app through
 `DASH_SHARED_STORAGE` (`_shared_storage/_env.py`), read only when the app did
 not pass `shared_storage=` (the default is a sentinel, so an explicit argument,
-`None` included, always wins): `local`, `none`, `diskcache:///abs/path`, or a
-`redis://` / `rediss://` URL. A `key_prefix` query parameter on the Redis URL
-(`redis://host/0?key_prefix=myapp`) sets `RedisSharedStorage(key_prefix=)` and
-is stripped before the URL reaches redis-py; the diskcache path is
-percent-decoded. `cluster://` is reserved and raises; anything else raises
-`InvalidConfig` at construction, without echoing the value (it can hold
-credentials). The value becomes a zero-argument
-factory, so nothing is built or connected until `app.shared_storage` is first
-read, but a missing extra (`dash[redis]`, `dash[diskcache]`) fails at
-construction with the backend's own `ImportError`.
+`None` included, always wins): `local`, `none` (same as unset or empty),
+`diskcache:///abs/path`, or a `redis://` / `rediss://` URL. A `key_prefix` query
+parameter on the Redis URL (`redis://host/0?key_prefix=myapp`) sets
+`RedisSharedStorage(key_prefix=)` and is stripped before the URL reaches
+redis-py; the diskcache path is percent-decoded. `cluster://` is reserved and
+raises; anything else raises `InvalidConfig` at construction, without echoing
+the value (it can hold credentials). The value becomes a zero-argument factory,
+so nothing is built or connected until `app.shared_storage` is first read, but a
+missing extra (`dash[redis]`, `dash[diskcache]`, `dash[shared_storage]`) fails
+at construction with the backend's own `ImportError`.
 
 ### Custom and Out-of-Tree Backends
 
@@ -1033,12 +1057,13 @@ and returns a `Subscription` (`__iter__` / `__aiter__` / `close`) that raises
 top-level `dash`; the poll-loop helpers (`PollResult`, the polling subscription)
 are private and not part of the contract.
 
-Core only ships backends whose dependency is already a Dash extra (`msgspec`
-base; `dash[diskcache]`; `dash[redis]`). Anything needing a heavier dependency
-belongs **out of tree** behind this same interface — e.g. a Postgres backend
-(`LISTEN`/`NOTIFY` for push pub/sub + a table for KV and replay) lives in its own
-package so a `psycopg` connection is never pulled into Dash core. It plugs in the
-same way as a built-in: `Dash(shared_storage=PostgresSharedStorage(...))`.
+Core only ships backends whose dependency is already a Dash extra
+(`dash[shared_storage]`; `dash[diskcache]`; `dash[redis]`). Anything needing a
+heavier dependency belongs **out of tree** behind this same interface — e.g. a
+Postgres backend (`LISTEN`/`NOTIFY` for push pub/sub + a table for KV and
+replay) lives in its own package so a `psycopg` connection is never pulled into
+Dash core. It plugs in the same way as a built-in:
+`Dash(shared_storage=PostgresSharedStorage(...))`.
 
 ### Module Layout
 
@@ -1406,7 +1431,7 @@ with an empty result on the terminal frame.
 
 ### Multiplexed downlink and the stream SharedWorker
 
-When the app has a shared-storage backend (the default `LocalSharedStorage`),
+When the app has a shared-storage backend (opt-in, see Shared Storage),
 HTTP streams do not each hold their own response. The callback's POST carries
 `streamConnection: {requestId}` and returns a fast ack; a *pump*
 (`dash/_stream_hub.py`) drives the generator as an asyncio task and publishes
@@ -1458,7 +1483,10 @@ back to a downlink of its own.
 - `stream` (ASGI: Quart, FastAPI): one long-lived NDJSON response per
   browser. It costs no thread -- the subscription parks the task on a future
   the store resolves (`StoreEngine.apoll`; asyncio streams to the owner from
-  other workers) -- so a single uvicorn worker holds thousands.
+  other workers; the per-loop Redis reader) -- so a single uvicorn worker
+  holds thousands. The downlink's connection record is written with the
+  store's async calls, and its closed record from a task of its own, since a
+  client disconnect cancels the response.
 - `poll` (WSGI: Flask): a WSGI response holds a worker thread for its whole
   life, so an open downlink per browser exhausts a thread pool at a few dozen
   browsers (gunicorn `--threads 2`: the second browser hung everything).
@@ -1537,6 +1565,7 @@ the right tool: constant latency and a fraction of the CPU.
 - `dash/_streaming.py` - `StreamedCallbackResponse` marker, context-safe iteration, NDJSON helpers, keepalives, shutdown flag
 - `dash/_stream_hub.py` - multiplexed transport: `Downlink`, `poll_downlink`, pumps (`pump_to_storage`/`apump_to_storage`), `cancel_stream`, `shutdown_active_streams`/`install_stream_shutdown_handler`
 - `dash/_shared_storage/_engine.py`, `local.py` - `poll`/`apoll`, loop-native `aget`/`aset`/`apublish`, async client connection
+- `dash/_shared_storage/redis.py` - `redis.asyncio` path, `_StreamReader` (one multi-stream `XREAD` per loop)
 - `dash/backends/_flask.py`, `_quart.py`, `_fastapi.py` - streaming dispatch branches
 - `dash/backends/ws.py` - `make_stream_frame_emitter`, `consume_stream_frames`/`aconsume_stream_frames`
 - `dash/dash-renderer/src/actions/callbacks.ts` - `applyStreamFrame`, NDJSON reader, WS frame handling

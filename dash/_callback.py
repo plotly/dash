@@ -588,6 +588,7 @@ def _setup_background_callback(
             None
             if cache_ignore_triggered
             else callback_ctx.get("triggered_inputs", []),
+            callback_key=background_key,
         )
         job_fn = callback_manager.func_registry.get(background_key)
         ctx_value = AttributeDict(**context_value.get())
@@ -682,6 +683,7 @@ def _update_background_callback(
     kwargs,
     background,
     multi,
+    output_spec,
     cache_key=None,
     job_id=None,
 ):
@@ -710,6 +712,7 @@ def _update_background_callback(
         error_handler,
         callback_ctx,
         multi,
+        output_spec,
         cache_key=cache_key,
         job_id=job_id,
     )
@@ -722,6 +725,7 @@ def _handle_rest_background_callback(
     error_handler,
     callback_ctx,
     multi,
+    output_spec,
     has_update=False,
     cache_key=None,
     job_id=None,
@@ -730,7 +734,10 @@ def _handle_rest_background_callback(
     job_running = callback_manager.job_running(job_id) if job_id is not None else False
     if not job_running and output_value is callback_manager.UNDEFINED:
         # Job canceled -> no output to close the loop.
-        output_value = NoUpdate()
+        if output_spec:
+            output_value = NoUpdate()
+        else:
+            output_value = None
 
     elif isinstance(output_value, dict) and "background_callback_error" in output_value:
         error = output_value.get("background_callback_error", {})
@@ -740,7 +747,7 @@ def _handle_rest_background_callback(
         if error_handler:
             output_value = error_handler(exc)
 
-            if output_value is None:
+            if output_value is None and output_spec:
                 output_value = NoUpdate()
             # set_props from the error handler uses the original ctx
             # instead of manager.get_updated_props since it runs in the
@@ -974,13 +981,21 @@ def register_callback(
                         )
 
                     output_value, has_update, skip = _update_background_callback(
-                        error_handler, callback_ctx, response, kwargs, background, multi
+                        error_handler,
+                        callback_ctx,
+                        response,
+                        kwargs,
+                        background,
+                        multi,
+                        output_spec,
                     )
                     if skip:
                         return output_value
                 else:
                     output_value = _invoke_callback(func, *func_args, **func_kwargs)  # type: ignore[reportArgumentType]
             except PreventUpdate:
+                if _set_side_update(callback_ctx, response):
+                    return to_json(response)
                 raise
             except Exception as err:  # pylint: disable=broad-exception-caught
                 if error_handler:
@@ -1031,6 +1046,7 @@ def register_callback(
             )
 
             response: CallbackExecutionResponse = {"multi": True}
+            jsonResponse: Optional[str] = None
 
             try:
                 if background is not None:
@@ -1046,7 +1062,13 @@ def register_callback(
                             callback_ctx,
                         )
                     output_value, has_update, skip = _update_background_callback(
-                        error_handler, callback_ctx, response, kwargs, background, multi
+                        error_handler,
+                        callback_ctx,
+                        response,
+                        kwargs,
+                        background,
+                        multi,
+                        output_spec,
                     )
                     if skip:
                         return output_value
@@ -1055,6 +1077,8 @@ def register_callback(
                         func, *func_args, **func_kwargs
                     )
             except PreventUpdate:
+                if _set_side_update(callback_ctx, response):
+                    return to_json(response)
                 raise
             except Exception as err:  # pylint: disable=broad-exception-caught
                 if error_handler:
