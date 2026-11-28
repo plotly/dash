@@ -47,3 +47,8 @@ def test_customDocs():
     assert "CAUTION" in html.Script.__doc__[:100]
     assert "OBSOLETE" in html.Blink.__doc__[:100]
     assert "DEPRECATED" in html.Marquee.__doc__[:100]
+
+
+def test_loading_attribute():
+    assert repr(html.Img(loading="lazy")) == "Img(loading='lazy')"
+    assert repr(html.Iframe(loading="lazy")) == "Iframe(loading='lazy')"

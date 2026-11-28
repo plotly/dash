@@ -141,3 +141,19 @@ def test_click_prev(dash_duo):
         dash_duo.wait_for_text_to_equal("#div-output", "1, 0, 1")
 
         assert not dash_duo.get_logs()
+
+
+def test_loading_attribute(dash_duo):
+    app = Dash(__name__)
+    app.layout = html.Div(
+        [
+            html.Img(id="img", loading="lazy"),
+            html.Iframe(id="iframe", loading="eager"),
+        ]
+    )
+
+    dash_duo.start_server(app)
+
+    assert dash_duo.find_element("#img").get_attribute("loading") == "lazy"
+    assert dash_duo.find_element("#iframe").get_attribute("loading") == "eager"
+    assert not dash_duo.get_logs()
