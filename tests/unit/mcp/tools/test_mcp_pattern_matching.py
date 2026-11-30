@@ -6,10 +6,14 @@ or object (MATCH) of ``{id, property, value}`` entries, and descriptions
 surface the wildcard kind and ID pattern.
 """
 
-from dash import Dash, html, Input, Output, ALL, MATCH, dcc
-
-from tests.unit.mcp.conftest import _tools_list, _user_tool, _schema_for, _desc_for
-
+from dash import ALL, MATCH, Dash, Input, Output, ctx, dcc, html
+from tests.unit.mcp.conftest import (
+    _call_tool,
+    _desc_for,
+    _schema_for,
+    _tools_list,
+    _user_tool,
+)
 
 # ---------------------------------------------------------------------------
 # Schema shape
@@ -134,3 +138,45 @@ def test_mcpm005_match_description():
     desc = _desc_for(tool)
     assert "Pattern-matching input (MATCH)" in desc
     assert 'type="item"' in desc
+
+
+def test_mcpm006_all_input_sets_triggered_context():
+    app = Dash(__name__)
+    app.layout = html.Div(
+        [
+            html.Div(id={"type": "item", "index": 0}, children="A"),
+            html.Div(id={"type": "item", "index": 1}, children="B"),
+            html.Div(id="result"),
+        ]
+    )
+
+    @app.callback(
+        Output("result", "children"),
+        Input({"type": "item", "index": ALL}, "children"),
+    )
+    def combine(values):
+        return ctx.triggered
+
+    result = _call_tool(
+        app,
+        "combine",
+        {
+            "values": [
+                {
+                    "id": {"type": "item", "index": 0},
+                    "property": "children",
+                    "value": "X",
+                },
+                {
+                    "id": {"type": "item", "index": 1},
+                    "property": "children",
+                    "value": "Y",
+                },
+            ]
+        },
+    )
+    triggered = result.structuredContent["response"]["result"]["children"]
+    assert triggered == [
+        {"prop_id": '{"index":0,"type":"item"}.children', "value": "X"},
+        {"prop_id": '{"index":1,"type":"item"}.children', "value": "Y"},
+    ]
