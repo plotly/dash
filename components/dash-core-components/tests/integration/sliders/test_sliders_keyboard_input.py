@@ -1,3 +1,4 @@
+import pytest
 from dash import Dash, Input, Output, dcc, html
 from selenium.webdriver.common.keys import Keys
 
@@ -104,10 +105,10 @@ def test_slkb002_range_input_constrained_by_min_max(dash_dcc):
     dash_dcc.wait_for_text_to_equal("#value", "value is [1, 5]")
     dash_dcc.wait_for_text_to_equal("#drag_value", "drag_value is [1, 5]")
 
-    # cannot enter a value less than `min`
+    # cannot cross the max handle
     min_inpt.send_keys(Keys.BACKSPACE, 7, Keys.TAB)
     dash_dcc.wait_for_text_to_equal("#value", "value is [5, 5]")
-    dash_dcc.wait_for_text_to_equal("#drag_value", "drag_value is [7, 5]")
+    dash_dcc.wait_for_text_to_equal("#drag_value", "drag_value is [5, 5]")
 
     assert dash_dcc.get_logs() == []
 
@@ -240,4 +241,73 @@ def test_slkb005_input_decimals_precision(dash_dcc):
     dash_dcc.wait_for_text_to_equal("#value", "value is 3.14")
     dash_dcc.wait_for_text_to_equal("#drag_value", "drag_value is 3.14")
 
+    assert dash_dcc.get_logs() == []
+
+
+@pytest.mark.parametrize("updatemode", ["drag", "mouseup"])
+def test_slkb006_range_input_keeps_handle_order(dash_dcc, updatemode):
+    app = Dash(__name__)
+    app.layout = html.Div(
+        [
+            dcc.RangeSlider(
+                id="min-slider",
+                min=0,
+                max=20,
+                step=1,
+                value=[5, 15],
+                updatemode=updatemode,
+            ),
+            html.Div(id="min-out"),
+            dcc.RangeSlider(
+                id="max-slider",
+                min=0,
+                max=20,
+                step=1,
+                value=[5, 15],
+                updatemode=updatemode,
+            ),
+            html.Div(id="max-out"),
+        ]
+    )
+    published = []
+
+    @app.callback(
+        Output("min-out", "children"),
+        Input("min-slider", "value"),
+        Input("min-slider", "drag_value"),
+    )
+    def update_min_out(value, drag_value):
+        published.extend([value, drag_value])
+        return f"value is {value}, drag_value is {drag_value}"
+
+    @app.callback(
+        Output("max-out", "children"),
+        Input("max-slider", "value"),
+        Input("max-slider", "drag_value"),
+    )
+    def update_max_out(value, drag_value):
+        published.extend([value, drag_value])
+        return f"value is {value}, drag_value is {drag_value}"
+
+    dash_dcc.start_server(app)
+
+    dash_dcc.driver.set_window_size(800, 600)
+    dash_dcc.wait_for_text_to_equal(
+        "#min-out", "value is [5, 15], drag_value is [5, 15]"
+    )
+    dash_dcc.wait_for_text_to_equal(
+        "#max-out", "value is [5, 15], drag_value is [5, 15]"
+    )
+
+    min_inpt = dash_dcc.find_element("#min-slider .dash-range-slider-min-input")
+    min_inpt.send_keys(Keys.BACKSPACE, 18, Keys.TAB)
+    dash_dcc.wait_for_text_to_equal(
+        "#min-out", "value is [15, 15], drag_value is [15, 15]"
+    )
+
+    max_inpt = dash_dcc.find_element("#max-slider .dash-range-slider-max-input")
+    max_inpt.send_keys(Keys.BACKSPACE, Keys.BACKSPACE, 3, Keys.TAB)
+    dash_dcc.wait_for_text_to_equal("#max-out", "value is [5, 5], drag_value is [5, 5]")
+
+    assert all(low <= high for low, high in filter(None, published))
     assert dash_dcc.get_logs() == []
