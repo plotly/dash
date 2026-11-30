@@ -8,6 +8,7 @@ from dash.backends.ws import DashWebsocketCallback
 
 from . import exceptions
 from ._get_app import get_app
+from ._no_update import NoUpdate
 from ._utils import AttributeDict, stringify_id
 
 context_value: contextvars.ContextVar[
@@ -210,6 +211,16 @@ class CallbackContext:
     def response(self):
         return getattr(_get_context_value(), "dash_response")
 
+    @property
+    def shared_storage(self):
+        """The app's shared storage (state manager + pub/sub).
+
+        A backend-agnostic key/value + publish/subscribe store shared across
+        worker processes -- for cross-callback or session state without an
+        external service. Requires ``Dash(shared_storage=...)`` (off by default).
+        """
+        return get_app().shared_storage
+
     @staticmethod
     @has_context
     def record_timing(name, duration, description=None):
@@ -376,3 +387,4 @@ def set_props(component_id: typing.Union[str, dict], props: dict):
     else:
         # Batch for response (existing behavior)
         callback_context.set_props(component_id, props)
+    return NoUpdate()

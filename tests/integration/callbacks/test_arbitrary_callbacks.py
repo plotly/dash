@@ -2,6 +2,9 @@ import time
 from multiprocessing import Value
 
 from flaky import flaky
+from selenium.common.exceptions import StaleElementReferenceException
+
+import dash.testing.wait as wait
 
 from dash import (
     Dash,
@@ -12,6 +15,7 @@ from dash import (
     register_page,
     clientside_callback,
 )
+from dash.exceptions import PreventUpdate
 
 
 def test_arb001_global_set_props(dash_duo):
@@ -236,8 +240,37 @@ def test_arb007_clientside_no_output(dash_duo):
     dash_duo.wait_for_text_to_equal("#output", "start2")
 
 
+def test_arb008_set_props_survives_prevent_update(dash_duo):
+    app = Dash()
+
+    app.layout = html.Div(
+        [
+            html.Button("start", id="start"),
+            html.Div("side-initial", id="side"),
+            html.Div("output-initial", id="output"),
+        ]
+    )
+
+    @app.callback(
+        Output("output", "children"),
+        Input("start", "n_clicks"),
+        prevent_initial_call=True,
+    )
+    def on_click(n_clicks):
+        set_props("side", {"children": f"side {n_clicks}"})
+        raise PreventUpdate
+
+    dash_duo.start_server(app)
+
+    dash_duo.find_element("#start").click()
+    dash_duo.wait_for_text_to_equal("#side", "side 1")
+    dash_duo.wait_for_text_to_equal("#output", "output-initial")
+
+    assert dash_duo.get_logs() == []
+
+
 @flaky(max_runs=3)
-def test_arb008_set_props_chain_cb(dash_duo):
+def test_arb009_set_props_chain_cb(dash_duo):
     app = Dash(suppress_callback_exceptions=True)
 
     app.layout = html.Div(
@@ -273,6 +306,17 @@ def test_arb008_set_props_chain_cb(dash_duo):
     dash_duo.start_server(app)
 
     dash_duo.wait_for_element("#origin-button").click()
+
+    def click_generated_button():
+        # The generated button re-renders as its n_clicks updates, so the handle
+        # from wait_for_element can go stale between find and click; re-find and
+        # retry until the click lands.
+        try:
+            dash_duo.wait_for_element("#generated-button").click()
+            return True
+        except StaleElementReferenceException:
+            return False
+
     for i in range(1, 5):
-        dash_duo.wait_for_element("#generated-button").click()
+        wait.until(click_generated_button, timeout=4)
         dash_duo.wait_for_text_to_equal("#generated-button-output", f"n_clicks: {i}")

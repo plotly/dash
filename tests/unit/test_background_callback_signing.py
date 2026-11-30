@@ -193,14 +193,8 @@ def test_secret_differs_for_unshared_caches():
 # --------------------------------------------------------------------------- #
 # MCP tasks/* surface (same job/cacheKey round-trip, no end_id)
 # --------------------------------------------------------------------------- #
-# MCP requires Python 3.10+ (its pydantic models use `X | None` syntax), so
-# these tests are skipped on older interpreters, matching the MCP test tree.
-requires_mcp = pytest.mark.skipif(
-    sys.version_info < (3, 10), reason="MCP requires Python 3.10+"
-)
 
 
-@requires_mcp
 def test_mcp_parse_task_id_accepts_signed_handles():
     from dash import get_app
     from dash.mcp.tasks.tasks import parse_task_id
@@ -220,7 +214,6 @@ def test_mcp_parse_task_id_accepts_signed_handles():
     assert cache_key == "abc123"
 
 
-@requires_mcp
 def test_mcp_parse_task_id_rejects_forged_handles():
     from dash.mcp.tasks.tasks import parse_task_id
     from dash.mcp.types import MCPError
@@ -229,3 +222,38 @@ def test_mcp_parse_task_id_rejects_forged_handles():
     # A raw pid + cache key with no valid signature (what an attacker sends).
     with pytest.raises(MCPError):
         parse_task_id("mytool:9999:operator-secret-key:0")
+
+
+def test_server_secret_key_beats_env(monkeypatch):
+    monkeypatch.setenv("DASH_SECRET_KEY", "env-secret")
+    app, _ = _make_app()
+    app.server.secret_key = "configured-secret"
+    assert app._get_signing_secret() == b"configured-secret"
+
+
+def test_env_secret_beats_background_store(monkeypatch):
+    shared_dir = tempfile.mkdtemp()
+    stored = _make_app(cache_dir=shared_dir)[0]._get_signing_secret()
+    monkeypatch.setenv("DASH_SECRET_KEY", "env-secret")
+    app, _ = _make_app(cache_dir=shared_dir)
+    assert app._get_signing_secret() == b"env-secret" != stored
+    assert not app.server.secret_key
+
+
+def test_env_secret_without_background_manager(monkeypatch):
+    from dash import Dash
+
+    monkeypatch.setenv("DASH_SECRET_KEY", "env-secret")
+    assert Dash(__name__)._get_signing_secret() == b"env-secret"
+
+
+def test_empty_env_secret_is_ignored(monkeypatch):
+    from dash import Dash
+
+    monkeypatch.setenv("DASH_SECRET_KEY", "")
+    shared_dir = tempfile.mkdtemp()
+    app_a, _ = _make_app(cache_dir=shared_dir)
+    app_b, _ = _make_app(cache_dir=shared_dir)
+    assert app_a._get_signing_secret() == app_b._get_signing_secret() != b""
+    # No store and no key: a random per-process secret, different per app.
+    assert Dash(__name__)._get_signing_secret() != Dash(__name__)._get_signing_secret()

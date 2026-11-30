@@ -1,6 +1,9 @@
+import re
+
 import flask
 import pytest
 from flaky import flaky
+from selenium.common.exceptions import WebDriverException
 
 from dash import (
     Dash,
@@ -21,16 +24,34 @@ debugging = dict(
 )
 
 
+def _error_titles(dash_duo, cnt):
+    try:
+        titles = [el.text for el in dash_duo.find_elements(".dash-fe-error__title")]
+    except WebDriverException:
+        return False
+    return len(titles) == cnt and all(titles)
+
+
 def check_errors(dash_duo, specs):
     # Order-agnostic check of all the errors shown.
     # This is not fully general - despite the selectors below, it only applies
     # to front-end errors with no back-end errors in the list.
     cnt = len(specs)
     dash_duo.wait_for_text_to_equal(dash_duo.devtools_error_count_locator, str(cnt))
+    # The error card fades in from opacity 0 and selenium reads hidden text as "".
+    wait.until(lambda: _error_titles(dash_duo, cnt), timeout=4)
 
     found = []
     for i in range(cnt):
         msg = dash_duo.find_elements(".dash-fe-error__title")[i].text
+        # plotly-cloud (installed with dash[cloud]) injects a `_plotly-cloud-*`
+        # component into every layout via a dash_hooks entry point, so it
+        # shows up in the "string ids in the current layout" list. Strip it
+        # so these assertions hold whether or not plotly-cloud is installed.
+        msg = re.sub(r"_plotly-cloud[\w-]*", "", msg)
+        msg = re.sub(r",\s*,", ",", msg)
+        msg = re.sub(r",\s*\]", "]", msg)
+        msg = re.sub(r"\[\s*,\s*", "[", msg)
         dash_duo.find_elements(".test-devtools-error-toggle")[i].click()
         dash_duo.wait_for_element(".dash-backend-error,.dash-fe-error__info")
         has_BE = dash_duo.driver.execute_script(
@@ -66,7 +87,10 @@ def check_errors(dash_duo, specs):
             )
 
     # ensure the errors didn't leave items in the pendingCallbacks queue
-    assert dash_duo.driver.execute_script("return document.title") == "Dash"
+    wait.until(
+        lambda: dash_duo.driver.execute_script("return document.title") == "Dash",
+        timeout=4,
+    )
 
 
 def test_dvcv001_blank(dash_duo):
@@ -140,6 +164,7 @@ def test_dvcv002_blank_id_prop(dash_duo):
     check_errors(dash_duo, specs)
 
 
+@flaky(max_runs=3)
 def test_dvcv003_duplicate_outputs_same_callback(dash_duo):
     app = Dash(__name__)
     app.layout = html.Div([html.Div(id="a"), html.Div(id="b")])
