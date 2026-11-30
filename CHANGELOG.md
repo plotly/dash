@@ -4,6 +4,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [UNRELEASED]
 
+### Fixed
+- [#3926](https://github.com/plotly/dash/pull/3926) Fix `dcc.RangeSlider` ignoring `allowCross=False`: handles no longer cross when dragged or moved with the keyboard. Fixes [#3935](https://github.com/plotly/dash/issues/3935).
+
 ## [4.5.2] - 2026-11-27
 
 ### Changed

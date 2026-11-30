@@ -446,6 +446,7 @@ export default function RangeSlider(props: RangeSliderProps) {
                                     ? pushable
                                     : undefined
                             }
+                            preserveThumbOrder={allowCross === false}
                         >
                             <RadixSlider.Track className="dash-slider-track">
                                 {included !== false && (
