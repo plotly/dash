@@ -63,13 +63,9 @@ export const getThumbFollowerStyle = (
     vertical: boolean,
     reverse: boolean
 ) => {
-    const startEdge = vertical
-        ? reverse
-            ? 'top'
-            : 'bottom'
-        : reverse
-        ? 'right'
-        : 'left';
+    const [startEdge, endEdge] = vertical
+        ? ['bottom', 'top']
+        : ['left', 'right'];
     return {
         '--dash-slider-thumb-percent': convertValueToPercentage(
             value,
@@ -77,7 +73,7 @@ export const getThumbFollowerStyle = (
             minMaxValues.max_mark
         ),
         '--dash-slider-thumb-direction': reverse ? -1 : 1,
-        [startEdge]: 'var(--dash-slider-thumb-inset)',
+        [reverse ? endEdge : startEdge]: 'var(--dash-slider-thumb-inset)',
     } as React.CSSProperties;
 };
 
