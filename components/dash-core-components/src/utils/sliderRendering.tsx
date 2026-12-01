@@ -54,27 +54,15 @@ const getRadixThumbPosition = (
     return {percentage, offset: thumbInBoundsOffset};
 };
 
-// Same box Radix measures on the thumb: 16px plus a 2px border on each side
-const THUMB_OUTER_SIZE = 20;
-
-// The inset Radix gives the span around a thumb, for content that has to
-// follow a thumb without being inside it
-export const getThumbInset = (
+// Custom properties and the start edge for an element that has to follow a
+// thumb without being inside it. sliders.css turns them into the same inset
+// Radix gives the span around the thumb.
+export const getThumbFollowerStyle = (
     value: number,
     minMaxValues: {min_mark: number; max_mark: number},
     vertical: boolean,
     reverse: boolean
-): React.CSSProperties => {
-    const percentage = convertValueToPercentage(
-        value,
-        minMaxValues.min_mark,
-        minMaxValues.max_mark
-    );
-    const offset = getThumbInBoundsOffset(
-        THUMB_OUTER_SIZE,
-        percentage,
-        reverse ? -1 : 1
-    );
+) => {
     const startEdge = vertical
         ? reverse
             ? 'top'
@@ -82,7 +70,15 @@ export const getThumbInset = (
         : reverse
         ? 'right'
         : 'left';
-    return {[startEdge]: `calc(${percentage}% + ${offset}px)`};
+    return {
+        '--dash-slider-thumb-percent': convertValueToPercentage(
+            value,
+            minMaxValues.min_mark,
+            minMaxValues.max_mark
+        ),
+        '--dash-slider-thumb-direction': reverse ? -1 : 1,
+        [startEdge]: 'var(--dash-slider-thumb-inset)',
+    } as React.CSSProperties;
 };
 
 export const renderSliderMarks = (

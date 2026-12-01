@@ -888,12 +888,30 @@ def test_slsl022_tooltip_follows_thumb(dash_dcc):
                 ],
                 style={"display": "flex", "height": "300px"},
             ),
+            html.Div(
+                [
+                    dcc.RangeSlider(
+                        0, 100, 1, value=[0, 100], id="big", tooltip=tooltip
+                    ),
+                    dcc.Slider(
+                        0,
+                        100,
+                        1,
+                        value=10,
+                        id="big-reverse",
+                        reverse=True,
+                        tooltip=tooltip,
+                    ),
+                ],
+                style={"--Dash-Slider-Thumb-Size": "24px"},
+            ),
         ],
         style={"padding": "60px"},
     )
 
     dash_dcc.start_server(app)
-    dash_dcc.wait_for_text_to_equal("#vertical-reverse-tooltip-1-content", "20")
+    dash_dcc.wait_for_text_to_equal("#big-reverse-tooltip-1-content", "10")
+    assert dash_dcc.find_element("#big .dash-slider-thumb").size["width"] == 28
 
     def rects(selector):
         return dash_dcc.driver.execute_script(
@@ -910,6 +928,6 @@ def test_slsl022_tooltip_follows_thumb(dash_dcc):
     until(
         lambda: rects(".dash-slider-thumb") == rects(".dash-slider-tooltip-anchor"), 3
     )
-    assert len(rects(".dash-slider-thumb")) == 6
+    assert len(rects(".dash-slider-thumb")) == 9
 
     assert dash_dcc.get_logs() == []

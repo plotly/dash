@@ -11,7 +11,7 @@ import {snapToNearestMark} from '../utils/sliderSnapToMark';
 import {
     renderSliderMarks,
     renderSliderDots,
-    getThumbInset,
+    getThumbFollowerStyle,
 } from '../utils/sliderRendering';
 import LoadingElement from '../utils/_LoadingElement';
 import {Tooltip} from '../utils/sliderTooltip';
@@ -494,7 +494,7 @@ export default function RangeSlider(props: RangeSliderProps) {
                                                 index={index}
                                                 value={val}
                                                 tooltip={tooltip}
-                                                anchorStyle={getThumbInset(
+                                                anchorStyle={getThumbFollowerStyle(
                                                     val,
                                                     minMaxValues,
                                                     !!vertical,

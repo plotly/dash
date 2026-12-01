@@ -56,8 +56,8 @@
     position: relative;
     z-index: 1;
     display: block;
-    width: 16px;
-    height: 16px;
+    width: var(--Dash-Slider-Thumb-Size, 16px);
+    height: var(--Dash-Slider-Thumb-Size, 16px);
     background-color: var(--Dash-Fill-Interactive-Strong);
     border: 2px solid var(--Dash-Fill-Inverse-Strong);
     border-radius: 50%;
@@ -136,10 +136,19 @@
  * not a stacking context.
  */
 .dash-slider-tooltip-anchor {
+    /* Radix's in-bounds offset for the thumb, from half its border box */
+    --dash-slider-thumb-inset: calc(
+        var(--dash-slider-thumb-percent) * 1% +
+            (var(--Dash-Slider-Thumb-Size, 16px) / 2 + 2px) *
+            (
+                var(--dash-slider-thumb-direction) -
+                    var(--dash-slider-thumb-percent) / 50
+            )
+    );
     position: absolute;
     z-index: 1;
-    width: 16px;
-    height: 16px;
+    width: var(--Dash-Slider-Thumb-Size, 16px);
+    height: var(--Dash-Slider-Thumb-Size, 16px);
     border: 2px solid transparent;
     transform: var(--radix-slider-thumb-transform);
     pointer-events: none;
