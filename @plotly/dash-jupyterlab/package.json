@@ -38,8 +38,8 @@
     "@jupyterlab/coreutils": "^5.0.0 || ^6.0.0",
     "@jupyterlab/notebook": "^3.0.0 || ^4.0.0",
     "@jupyterlab/services": "^6.0.0 || ^7.0.0",
-    "@lumino/messaging": "^1.0.0 || ^2.0.0",
-    "@lumino/widgets": "^1.0.0 || ^2.0.0"
+    "@lumino/messaging": "^2.0.5",
+    "@lumino/widgets": "^2.10.0"
   },
   "devDependencies": {
     "@jupyterlab/builder": "^3.6.8",
