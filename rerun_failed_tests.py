@@ -13,8 +13,7 @@ def parse_test_results(file_path):
 def rerun_failed_tests(failed_tests):
     if failed_tests:
         print("Initial failed tests:", failed_tests)
-        failed_test_names = ' '.join(failed_tests)
-        result = subprocess.run(f'pytest --headless {failed_test_names}', shell=True, capture_output=True, text=True)
+        result = subprocess.run(['pytest', '--headless', *failed_tests], capture_output=True, text=True)
         print(result.stdout)
         print(result.stderr)
     else:
