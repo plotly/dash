@@ -38,7 +38,7 @@ except ImportError as _err:
 import janus
 
 from dash.fingerprint import check_fingerprint
-from dash import _validate, get_app
+from dash import _validate
 from dash._streaming import (
     STREAM_HEADERS,
     STREAM_MIMETYPE,
@@ -334,8 +334,7 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
 
         if scope["type"] == "lifespan":
             try:
-                dash_app = get_app()
-                dash_app.backend._setup_catchall()
+                self.dash_server._setup_catchall(self.dash_app)
             except Exception:  # pylint: disable=broad-exception-caught
                 traceback.print_exc()
             await self._initialize_dev_tools()
@@ -447,6 +446,8 @@ class FastAPIDashServer(BaseDashServer[FastAPI]):
         self._before_request_funcs: List[Callable[[], Any]] = []
         self._after_request_funcs: List[Callable[[], Any]] = []
         self._enable_timing = False
+        self._catchall_registered = False
+        self._catchall_lock = threading.Lock()
 
     def __call__(self, *args: Any, **kwargs: Any):
         # ASGI: pass through to FastAPI
@@ -512,9 +513,10 @@ class FastAPIDashServer(BaseDashServer[FastAPI]):
         process the request and then return the appropriate response (e.g., 404 if no Dash route matches).
         """
 
-    def _setup_catchall(self):
-        try:
-            dash_app = get_app()
+    def _setup_catchall(self, dash_app: Dash):
+        with self._catchall_lock:
+            if self._catchall_registered:
+                return
 
             async def catchall(request: Request):
                 token = set_current_request(request)
@@ -525,8 +527,7 @@ class FastAPIDashServer(BaseDashServer[FastAPI]):
 
             # pylint: disable=protected-access
             self.add_url_rule("{path:path}", catchall, methods=["GET"])
-        except Exception:  # pylint: disable=broad-exception-caught
-            traceback.print_exc()
+            self._catchall_registered = True
 
     def add_url_rule(
         self,
