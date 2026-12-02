@@ -7,7 +7,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 - [#4218](https://github.com/plotly/dash/pull/4218) Fix `pages_folder` written with `/` on Windows, such as `"src/pages"`, giving wrong page module names and paths. Fixes [#4217](https://github.com/plotly/dash/issues/4217).
 - [#4220](https://github.com/plotly/dash/pull/4220) Fix the `DASH_VALIDATE_CALLBACKS` environment variable being ignored, although `Dash.run` and `Dash.enable_dev_tools` document it for `dev_tools_validate_callbacks`. Fixes [#4219](https://github.com/plotly/dash/issues/4219).
-- Fix the FastAPI catch-all route being registered on the wrong Dash app when multiple apps share a process. Each backend now registers its route once, even when lifespan restarts. Fixes [#4234](https://github.com/plotly/dash/issues/4234).
+- [#4235](https://github.com/plotly/dash/pull/4235) Fix FastAPI catch-all registration so each Dash app registers its own route once, even when lifespan restarts. Fixes [#4234](https://github.com/plotly/dash/issues/4234).
 
 ## [4.5.2] - 2026-11-27
 
