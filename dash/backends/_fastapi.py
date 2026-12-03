@@ -16,17 +16,18 @@ import time
 import os
 import subprocess
 import threading
-import traceback
 from urllib.parse import urlparse
 
 try:
     from fastapi import FastAPI, Request, Response, Body
     from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+    from fastapi.routing import APIRoute
     from fastapi.staticfiles import StaticFiles
     from starlette.responses import Response as StarletteResponse
     from starlette.datastructures import Headers, MutableHeaders
     from starlette.exceptions import HTTPException
     from starlette.requests import HTTPConnection
+    from starlette.routing import Match
     from starlette.types import ASGIApp, Message, Scope, Receive, Send
     from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
     import uvicorn
@@ -39,6 +40,7 @@ import janus
 
 from dash.fingerprint import check_fingerprint
 from dash import _validate
+from dash._get_app import app_context
 from dash._streaming import (
     STREAM_HEADERS,
     STREAM_MIMETYPE,
@@ -148,6 +150,45 @@ def get_current_request() -> Request:
     if req is None:
         raise RuntimeError("No active request in context")
     return req
+
+
+def _index_handler(dash_app: Dash):
+    async def index(request: Request):
+        request_token = set_current_request(request)
+        app_token = app_context.set(dash_app)
+        try:
+            response = Response(content=dash_app.index(), media_type="text/html")
+        finally:
+            app_context.reset(app_token)
+            reset_current_request(request_token)
+        if request.method == "HEAD":
+            # Keep the representation's Content-Length without sending the body.
+            response.body = b""
+        return response
+
+    return index
+
+
+class _DashIndexFallback:
+    """Try Dash indexes after the host router has exhausted its explicit routes."""
+
+    def __init__(self, fallback: ASGIApp):
+        self.fallback = fallback
+        self.routes: list[APIRoute] = []
+
+    def add_route(self, route: APIRoute) -> None:
+        self.routes.append(route)
+        # Every path has the same catch-all suffix; prefer the longest app prefix.
+        self.routes.sort(key=lambda item: len(item.path), reverse=True)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        for route in self.routes:
+            match, child_scope = route.matches(scope)
+            if match == Match.FULL:
+                scope.update(child_scope)
+                await route.handle(scope, receive, send)
+                return
+        await self.fallback(scope, receive, send)
 
 
 _ENV_CONFIG = "_DASH_FASTAPI_CONFIG"
@@ -333,10 +374,6 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
         # Handle lifespan events (startup/shutdown)
 
         if scope["type"] == "lifespan":
-            try:
-                self.dash_server._setup_catchall(self.dash_app)
-            except Exception:  # pylint: disable=broad-exception-caught
-                traceback.print_exc()
             await self._initialize_dev_tools()
 
             async def _receive_with_shutdown():
@@ -446,8 +483,6 @@ class FastAPIDashServer(BaseDashServer[FastAPI]):
         self._before_request_funcs: List[Callable[[], Any]] = []
         self._after_request_funcs: List[Callable[[], Any]] = []
         self._enable_timing = False
-        self._catchall_registered = False
-        self._catchall_lock = threading.Lock()
 
     def __call__(self, *args: Any, **kwargs: Any):
         # ASGI: pass through to FastAPI
@@ -499,35 +534,27 @@ class FastAPIDashServer(BaseDashServer[FastAPI]):
         return wrapped
 
     def setup_index(self, dash_app: Dash):
-        async def index(_request: Request):
-            return Response(content=dash_app.index(), media_type="text/html")
-
         # pylint: disable=protected-access
-        dash_app._add_url("", index, methods=["GET"])
+        dash_app._add_url("", _index_handler(dash_app), methods=["GET"])
 
     def setup_catchall(self, dash_app: Dash):
-        """This is needed to ensure that all routes are handled by FastAPI
-        and passed through the middleware, which is necessary for features like authentication
-        and timing to work correctly on all routes. FastAPI will match this catch-all route
-        for any path that isn't matched by a more specific route, allowing the middleware to
-        process the request and then return the appropriate response (e.g., 404 if no Dash route matches).
-        """
+        router = self.server.router
+        fallback = router.default
+        if not isinstance(fallback, _DashIndexFallback):
+            fallback = _DashIndexFallback(fallback)
+            router.default = fallback
 
-    def _setup_catchall(self, dash_app: Dash):
-        with self._catchall_lock:
-            if self._catchall_registered:
-                return
-
-            async def catchall(request: Request):
-                token = set_current_request(request)
-                try:
-                    return Response(content=dash_app.index(), media_type="text/html")
-                finally:
-                    reset_current_request(token)
-
-            # pylint: disable=protected-access
-            self.add_url_rule("{path:path}", catchall, methods=["GET"])
-            self._catchall_registered = True
+        # Dispatch through FastAPI to preserve host dependencies and their overrides.
+        fallback.add_route(
+            router.route_class(
+                dash_app.config.routes_pathname_prefix + "{path:path}",
+                _index_handler(dash_app),
+                methods=["GET", "HEAD"],
+                dependencies=router.dependencies,
+                dependency_overrides_provider=router.dependency_overrides_provider,
+                include_in_schema=False,
+            )
+        )
 
     def add_url_rule(
         self,
