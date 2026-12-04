@@ -1,3 +1,5 @@
+from collections import OrderedDict
+
 from dash.dependencies import Input
 from dash._grouping import (
     flatten_grouping,
@@ -72,6 +74,17 @@ def test_flatten_odd_value():
     result = flatten_grouping(vals_collection)
     assert expected == result
     assert len(result) == grouping_len(vals_collection)
+
+
+def test_flatten_dict_subclass():
+    grouping = OrderedDict([("a", 0), ("b", (1, 2))])
+    result = flatten_grouping(grouping)
+    assert result == [0, 1, 2]
+    assert len(result) == grouping_len(grouping)
+    assert make_grouping_by_index(grouping, ["x", "y", "z"]) == {
+        "a": "x",
+        "b": ["y", "z"],
+    }
 
 
 # Test make_grouping_by_position

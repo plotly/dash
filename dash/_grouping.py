@@ -45,13 +45,11 @@ def flatten_grouping(grouping, schema=None):
     push((grouping, schema))
     while stack:
         group, sch = pop()
-        # Inline isinstance checks for perf
-        typ = type(sch)
-        if typ is tuple or typ is list:
+        if isinstance(sch, (tuple, list)):
             # Avoid double recursion / excessive list construction
             for ge, se in zip(group, sch):
                 push((ge, se))
-        elif typ is dict:
+        elif isinstance(sch, dict):
             for k in sch:
                 push((group[k], sch[k]))
         else:
