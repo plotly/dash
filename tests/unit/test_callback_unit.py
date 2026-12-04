@@ -163,3 +163,47 @@ def test_create_callback_id_dict_id_without_dots_unaffected():
     id_part, prop_part = callback_id.rsplit(".", 1)
     assert prop_part == "value"
     assert json.loads(id_part) == {"type": "widget", "index": 2}
+
+
+def test_callback_context_with_non_ascii_pattern_matching_id():
+    """The renderer builds changedPropIds with JSON.stringify, which keeps
+    non-ASCII characters, so the triggered input must still be found when a
+    pattern-matching id value contains one."""
+    app = dash.Dash(__name__)
+    app.layout = dash.html.Div()
+    seen = {}
+
+    @app.callback(
+        Output({"type": "out", "index": "caf\u00e9"}, "children"),
+        Input({"type": "btn", "index": dash.ALL}, "n_clicks"),
+    )
+    def update(_):
+        seen["triggered"] = dash.ctx.triggered
+        seen["args_grouping"] = [
+            (g["str_id"], g["triggered"]) for g in dash.ctx.args_grouping
+        ]
+        return "clicked"
+
+    clicked = '{"index":"caf\u00e9","type":"btn"}'
+    other = '{"index":"abc","type":"btn"}'
+    out_id = {"type": "out", "index": "caf\u00e9"}
+    body = {
+        "output": create_callback_id(Output(out_id, "children"), []),
+        "outputs": {"id": out_id, "property": "children"},
+        "inputs": [
+            [
+                {"id": json.loads(clicked), "property": "n_clicks", "value": 2},
+                {"id": json.loads(other), "property": "n_clicks", "value": 1},
+            ]
+        ],
+        "changedPropIds": [clicked + ".n_clicks"],
+        "state": [],
+    }
+    response = app.server.test_client().post("/_dash-update-component", json=body)
+
+    assert response.status_code == 200
+    assert seen["triggered"] == [{"prop_id": clicked + ".n_clicks", "value": 2}]
+    assert seen["args_grouping"] == [(clicked, True), (other, False)]
+    assert response.get_json()["response"] == {
+        '{"index":"caf\u00e9","type":"out"}': {"children": "clicked"}
+    }

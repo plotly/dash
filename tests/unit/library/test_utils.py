@@ -74,3 +74,15 @@ def test_ddut001_attribute_dict():
 )
 def test_ddut002_pascal_case(value, expected):
     assert utils.pascal_case(value) == expected
+
+
+def test_ddut003_stringify_id_keeps_non_ascii():
+    # Same output as the renderer's stringifyId (JSON.stringify), which does
+    # not escape non-ASCII characters.
+    assert (
+        utils.stringify_id({"type": "b", "index": "caf\u00e9", "n\u00e4me": 1})
+        == '{"index":"caf\u00e9","n\u00e4me":1,"type":"b"}'
+    )
+    assert utils.stringify_id({"type": "b", "index": 'a"\n'}) == (
+        '{"index":"a\\"\\n","type":"b"}'
+    )

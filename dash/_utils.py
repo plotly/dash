@@ -210,9 +210,14 @@ def split_callback_id(callback_id):
 
 
 def stringify_id(id_) -> str:
+    # Must match stringifyId in the renderer, which uses JSON.stringify and so
+    # keeps non-ASCII characters as they are: the changedPropIds it sends are
+    # compared with these strings.
     def _json(k, v):
-        vstr = v.to_json() if hasattr(v, "to_json") else json.dumps(v)
-        return f"{json.dumps(k)}:{vstr}"
+        vstr = (
+            v.to_json() if hasattr(v, "to_json") else json.dumps(v, ensure_ascii=False)
+        )
+        return f"{json.dumps(k, ensure_ascii=False)}:{vstr}"
 
     if isinstance(id_, dict):
         return "{" + ",".join(_json(k, id_[k]) for k in sorted(id_)) + "}"
