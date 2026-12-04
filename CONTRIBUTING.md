@@ -91,7 +91,7 @@ Open a Bash terminal in the `dash` repository, Git Bash terminal for example on 
 
 Install dash and dependencies:
 ```bash
-$ pip install -e .[ci,dev,testing,celery,diskcache]  # in some shells you need \ to escape []
+$ pip install -e '.[ci,dev,testing,celery,diskcache]'
 $ npm ci
 ```
 `npm ci` does a clean install of all packages listed in package-lock.json. Package versions will be exactly like stated in the file.
