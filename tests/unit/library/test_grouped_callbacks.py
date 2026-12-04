@@ -1,3 +1,5 @@
+from collections import OrderedDict
+
 import dash
 from dash._grouping import make_grouping_by_index, grouping_len, flatten_grouping
 from dash._utils import create_callback_id
@@ -88,6 +90,41 @@ def test_callback_output_dict(dict_grouping_size):
 
 def test_callback_output_size(mixed_grouping_size):
     check_output_for_grouping(mixed_grouping_size[0])
+
+
+def test_callback_output_and_input_dict_subclass():
+    app = dash.Dash()
+
+    @app.callback(
+        output=OrderedDict(
+            [("x", Output("out-x", "children")), ("y", Output("out-y", "children"))]
+        ),
+        inputs=OrderedDict(
+            [("a", Input("in-a", "value")), ("b", Input("in-b", "value"))]
+        ),
+    )
+    def fn(a, b):
+        return {"x": a, "y": b}
+
+    callback_id = create_callback_id(
+        [Output("out-x", "children"), Output("out-y", "children")], []
+    )
+    wrapped_fn = app.callback_map[callback_id]["callback"]
+    result = json.loads(
+        wrapped_fn(
+            1,
+            2,
+            outputs_list=[
+                {"id": "out-x", "property": "children"},
+                {"id": "out-y", "property": "children"},
+            ],
+        )
+    )
+
+    assert result["response"] == {
+        "out-x": {"children": 1},
+        "out-y": {"children": 2},
+    }
 
 
 def check_callback_inputs_for_grouping(grouping):
