@@ -203,12 +203,14 @@ jobs:
       - name: Open baseline update PR
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           if git diff --quiet -- benchmarks/baseline.json; then
             echo "Baseline unchanged; nothing to commit."
             exit 0
           fi
-          branch="benchmarks/regenerate-baseline-${{ github.run_id }}"
+          branch="benchmarks/regenerate-baseline-${RUN_ID}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
@@ -227,7 +229,7 @@ jobs:
             echo "</details>"
           } > "$RUNNER_TEMP/pr-body.md"
           gh pr create \
-            --base "${{ github.ref_name }}" \
+            --base "$REF_NAME" \
             --head "$branch" \
             --title "Regenerate benchmark baseline on CI hardware" \
             --body-file "$RUNNER_TEMP/pr-body.md"
