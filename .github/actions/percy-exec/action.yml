@@ -28,6 +28,7 @@ runs:
       env:
         PERCY_TOKEN: ${{ inputs.percy-token }}
         PERCY_BROWSER_EXECUTABLE: ${{ inputs.browser-executable }}
+        PERCY_COMMAND: ${{ inputs.command }}
       run: |
         # Percy otherwise downloads its own Chromium from storage.googleapis.com
         # on the first snapshot. That download stalls in CI, which blocks the
@@ -39,12 +40,14 @@ runs:
           export PERCY_BROWSER_EXECUTABLE
         fi
         echo "PERCY_BROWSER_EXECUTABLE=${PERCY_BROWSER_EXECUTABLE:-<unset: Percy will download Chromium>}"
-        npx percy exec -- ${{ inputs.command }}
+        npx percy exec -- bash -c "$PERCY_COMMAND"
 
     - name: Run without Percy (fork PR)
       if: inputs.percy-token == ''
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      env:
+        PERCY_COMMAND: ${{ inputs.command }}
       run: |
         echo "::notice::Skipping Percy (no token available - likely a fork PR)"
-        ${{ inputs.command }}
+        bash -c "$PERCY_COMMAND"
