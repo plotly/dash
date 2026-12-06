@@ -120,7 +120,7 @@ export function isMetaKey(keyCode: number) {
 }
 
 /**
- * Checks if passed key code can lead to table cell naviagation.
+ * Checks if passed key code can lead to table cell navigation.
  * This doesn't mean we must navigate. Enter for example can also
  * bring the cell Input into focus.
  */
@@ -129,7 +129,7 @@ export function isNavKey(keyCode: number) {
 }
 
 /**
- * Checks if passed key code can lead to table cell naviagation.
+ * Checks if passed key code can lead to table cell navigation.
  * This doesn't mean we must navigate. Enter for example can also
  * bring the cell Input into focus.
  */
