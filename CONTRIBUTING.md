@@ -46,7 +46,7 @@ When working on a new feature, always create a new branch and create the feature
   ```
   nvm use latest
   ```
-  Confirm that the activation was successfull
+  Confirm that the activation was successful
   ```
   node -v
   npm -v

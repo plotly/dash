@@ -10,7 +10,7 @@ import {isNil} from 'ramda';
 /**
  * RadioItems is a component that encapsulates several radio item inputs.
  * The values and labels of the RadioItems is specified in the `options`
- * property and the seleced item is specified with the `value` property.
+ * property and the selected item is specified with the `value` property.
  * Each radio item is rendered as an input with a surrounding label.
  */
 export default function RadioItems({
