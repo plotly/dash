@@ -1,6 +1,9 @@
+import json
+
 import pytest
 
 import dash._utils as utils
+from dash import html
 
 
 def test_ddut001_attribute_dict():
@@ -74,3 +77,33 @@ def test_ddut001_attribute_dict():
 )
 def test_ddut002_pascal_case(value, expected):
     assert utils.pascal_case(value) == expected
+
+
+def _nested_divs(depth, as_list):
+    node = html.Div("leaf", id="leaf")
+    for _ in range(depth):
+        node = html.Div([node] if as_list else node)
+    return node
+
+
+@pytest.mark.parametrize(
+    "depth,as_list",
+    [(126, False), (127, False), (300, False), (84, True), (85, True), (200, True)],
+)
+def test_ddut003_to_json_deep_component_tree(depth, as_list):
+    # orjson stops at 254 nested containers, which a component tree reaches
+    # at about 127 levels (85 with list children).
+    data = json.loads(utils.to_json(_nested_divs(depth, as_list)))
+
+    levels = 0
+    while isinstance(data["props"]["children"], (dict, list)):
+        child = data["props"]["children"]
+        data = child[0] if as_list else child
+        levels += 1
+    assert levels == depth
+    assert data["props"] == {"children": "leaf", "id": "leaf"}
+
+
+def test_ddut004_to_json_unserializable_still_raises():
+    with pytest.raises(TypeError):
+        utils.to_json({"value": object()})

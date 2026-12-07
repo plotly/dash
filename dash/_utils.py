@@ -28,7 +28,15 @@ def to_json(value):
     # pylint: disable=import-outside-toplevel
     from plotly.io.json import to_json_plotly  # type: ignore[import-untyped]
 
-    return to_json_plotly(value)
+    try:
+        return to_json_plotly(value)
+    except TypeError as err:
+        # orjson refuses to nest more than 254 containers, and each component
+        # adds two or three levels, so very deep layouts hit that limit.
+        # The json engine has no such limit. Other errors still propagate.
+        if "Recursion limit reached" not in str(err):
+            raise
+        return to_json_plotly(value, engine="json")
 
 
 def interpolate_str(template, **data):
