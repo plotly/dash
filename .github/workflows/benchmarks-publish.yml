@@ -102,7 +102,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "setuptools<80.0.0"
           python -m pip install -e .[ci,dev,testing,async,fastapi,quart]
-          python -m pip install gunicorn uvicorn aiohttp psutil
+          python -m pip install gunicorn uvicorn psutil
       - run: npm run build
       - name: Run the sweep
         env:
@@ -137,7 +137,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "setuptools<80.0.0"
           python -m pip install -e .[ci,dev,testing,async,fastapi,quart]
-          python -m pip install gunicorn uvicorn aiohttp psutil
+          python -m pip install gunicorn uvicorn psutil
       - run: npm run build
       - name: Run the sweep
         env:
