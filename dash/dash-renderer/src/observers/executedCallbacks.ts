@@ -18,6 +18,7 @@ import {IStoreState} from '../store';
 
 import {
     aggregateCallbacks,
+    applyPatchedOutputs,
     addRequestedCallbacks,
     removeExecutedCallbacks,
     addCompletedCallbacks,
@@ -116,9 +117,30 @@ const observer: IStoreObserverDefinition<IStoreState> = {
                 return;
             }
 
-            const {data, error, payload, patchedOutputs} = executionResult;
+            const {
+                data: rawData,
+                error,
+                payload,
+                patchedOutputs: initialPatchedOutputs
+            } = executionResult;
 
-            if (data !== undefined) {
+            if (rawData !== undefined) {
+                // Resolve Patch outputs here rather than when the async callback
+                // resolves so concurrent responses read the latest layout after
+                // earlier patches commit.
+                let data = rawData;
+                let patchedOutputs = initialPatchedOutputs;
+                if (!patchedOutputs && payload?.outputs) {
+                    const {layout: currentLayout, paths: currentPaths} =
+                        getState();
+                    ({data, patchedOutputs} = applyPatchedOutputs(
+                        [payload.outputs],
+                        currentPaths,
+                        currentLayout,
+                        rawData
+                    ));
+                }
+
                 Object.entries(data).forEach(
                     ([id, props]: [any, {[key: string]: any}]) => {
                         const parsedId = parseIfWildcard(id);
