@@ -59,3 +59,7 @@ Enterprise AI Features: Everything that your data science team needs to rapidly 
 See [https://plotly.com/contact-us/](https://plotly.com/contact-us/) to get in touch.
 
 ![Dash Enterprise](https://user-images.githubusercontent.com/2678795/161155614-21c54a22-f821-4dda-b910-ee27e27fb5f2.png)
+
+## Related MCP server
+
+- [U.S. Treasury Fiscal Data MCP](https://mcpstamp.com/free-servers/us-treasury-fiscal-data-mcp/) lets AI agents query official Treasury interest rates and fiscal datasets with no API key required.
