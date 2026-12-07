@@ -935,3 +935,55 @@ def test_pch008_patch_update_shared_mapping(dash_duo):
     }
     assert json.loads(dash_duo.find_element("#common-json").text) == {"currency": "USD"}
     assert dash_duo.get_logs() == []
+
+
+def test_pch009_concurrent_patch_updates(dash_duo):
+    app = Dash(__name__)
+    app.layout = html.Div(
+        [
+            html.Button("Go", id="go"),
+            html.Div(id="trigger-a"),
+            html.Div(id="trigger-b"),
+            dcc.Store(id="store", data={}),
+            html.Pre(id="store-json"),
+        ]
+    )
+
+    app.clientside_callback(
+        "n => [n, n]",
+        Output("trigger-a", "children"),
+        Output("trigger-b", "children"),
+        Input("go", "n_clicks"),
+        prevent_initial_call=True,
+    )
+
+    app.clientside_callback(
+        "n => new window.dash_clientside.Patch().assign(['a'], n).build()",
+        Output("store", "data", allow_duplicate=True),
+        Input("trigger-a", "children"),
+        prevent_initial_call=True,
+    )
+
+    app.clientside_callback(
+        "n => new window.dash_clientside.Patch().assign(['b'], n).build()",
+        Output("store", "data", allow_duplicate=True),
+        Input("trigger-b", "children"),
+        prevent_initial_call=True,
+    )
+
+    app.clientside_callback(
+        "data => JSON.stringify(data)",
+        Output("store-json", "children"),
+        Input("store", "data"),
+    )
+
+    dash_duo.start_server(app)
+    dash_duo.wait_for_text_to_equal("#store-json", "{}")
+    dash_duo.find_element("#go").click()
+
+    until(
+        lambda: json.loads(dash_duo.find_element("#store-json").text)
+        == {"a": 1, "b": 1},
+        timeout=3,
+    )
+    assert dash_duo.get_logs() == []
