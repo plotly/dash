@@ -361,6 +361,13 @@
             ],
             "description": "Defines the language used in the element."
         },
+        "loading": {
+            "elements": [
+                "img",
+                "iframe"
+            ],
+            "description": "Indicates if the element should be loaded lazily (loading=\"lazy\") or loaded immediately (loading=\"eager\")."
+        },
         "list": {
             "elements": [
                 "input"
@@ -856,6 +863,7 @@
         "iframe": [
             "allow",
             "height",
+            "loading",
             "name",
             "referrerPolicy",
             "sandbox",
@@ -878,6 +886,7 @@
             "alt",
             "crossOrigin",
             "height",
+            "loading",
             "referrerPolicy",
             "sizes",
             "src",
