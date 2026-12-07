@@ -4,7 +4,7 @@ Standalone timing benchmarks for the renderer's hot paths (initial hydration,
 callbacks, wildcards, Patch). Kept out of the pytest suite on purpose - timing
 is noisy, so this reports rather than flaking tests. See
 [`.ai/PERFORMANCE.md`](../.ai/PERFORMANCE.md) for the full methodology,
-profiling guide, and findings.
+and profiling guide.
 
 ## Setup
 
