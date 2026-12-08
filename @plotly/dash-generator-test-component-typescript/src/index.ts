@@ -7,6 +7,7 @@ import FCComponent from './components/FCComponent';
 import EmptyComponent from './components/EmptyComponent';
 import MixedComponent from './components/MixedComponent';
 import RequiredChildrenComponent from './components/RequiredChildrenComponent';
+import HyphenatedPropsComponent from './components/HyphenatedPropsComponent';
 
 export {
   TypeScriptComponent,
@@ -18,4 +19,5 @@ export {
   EmptyComponent,
   MixedComponent,
   RequiredChildrenComponent,
+  HyphenatedPropsComponent,
 };
