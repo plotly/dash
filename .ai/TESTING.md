@@ -472,6 +472,16 @@ def test_page_navigation(dash_duo):
     assert "/about" in dash_duo.driver.current_url
 ```
 
+## CI Scope
+
+On pull requests, `.github/workflows/testing.yml` only runs what the change can affect. The `changes_filter` job decides:
+
+- **Which jobs run**: each suite has a path filter (`main_paths`, `dcc_related_paths`, `typing_paths`, ...). Changes to `shared_paths` (requirements, `setup.py`, root `package.json`, `dash/testing/`, the workflow itself) run every job. Docs-only PRs run only build, lint and unit tests.
+- **Which Python versions**: only 3.14 when the change touches nothing but frontend sources, npm manifests or docs. A Python test file counts as Python, so it still runs on 3.10.
+- **Which React versions**: only 18.3.1 when the change touches nothing but Python files or docs.
+
+Python 3.14 + React 18.3.1 is always kept since it carries the Percy snapshots. Pushes to `dev`, `next` and `master`, manual runs, and PRs into `master` run everything, so anything a PR skipped still gets checked after merge. To force a full run on a PR, trigger the workflow manually on its branch.
+
 ## Key Files
 
 | File | Purpose |
