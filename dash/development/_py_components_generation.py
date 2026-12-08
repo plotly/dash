@@ -170,6 +170,7 @@ setattr({typename}, "__init__", _explicitize_args({typename}.__init__))
         if (
             prop_key.endswith("-*")
             or prop_key in python_keywords
+            or not prop_key.isidentifier()
             or prop_key == "setProps"
         ):
             continue

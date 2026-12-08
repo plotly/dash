@@ -153,3 +153,35 @@ def test_attrs_match_forbidden_props(component_class):
         "id",
         "optionalArray",
     }, "explicit props were added as attrs"
+
+
+def test_hyphenated_props_are_keyword_only():
+    props = {
+        "id": {"type": {"name": "string"}, "required": False, "description": ""},
+        "aria-expanded": {
+            "type": {"name": "bool"},
+            "required": False,
+            "description": "",
+        },
+        "data-row-id": {
+            "type": {"name": "string"},
+            "required": True,
+            "description": "",
+        },
+    }
+    Hyphenated = generate_class(
+        typename="Hyphenated",
+        props=props,
+        description="",
+        namespace="TableComponents",
+    )
+
+    c = Hyphenated(id="h", **{"aria-expanded": True, "data-row-id": "r1"})
+    assert c.to_plotly_json()["props"] == {
+        "id": "h",
+        "aria-expanded": True,
+        "data-row-id": "r1",
+    }
+
+    with pytest.raises(TypeError, match="data-row-id"):
+        Hyphenated(id="h")

@@ -10,6 +10,7 @@ from dash_generator_test_component_typescript import (
     TypeScriptClassComponent,
     StandardComponent,
     RequiredChildrenComponent,
+    HyphenatedPropsComponent,
 )
 from dash_test_components import StyledComponent
 from dash.html import Button, Div
@@ -107,3 +108,16 @@ def test_gene004_required_children_prop():
         RequiredChildrenComponent()
 
     RequiredChildrenComponent(children="worked")
+
+
+def test_gene005_hyphenated_props(dash_duo):
+    app = Dash(__name__)
+    app.layout = HyphenatedPropsComponent(
+        id="hyphenated", **{"aria-expanded": True, "data-row-id": "row-1"}
+    )
+
+    dash_duo.start_server(app)
+
+    el = dash_duo.wait_for_element("#hyphenated")
+    assert el.get_attribute("aria-expanded") == "true"
+    assert el.get_attribute("data-row-id") == "row-1"
