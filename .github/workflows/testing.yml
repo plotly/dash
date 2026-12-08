@@ -15,6 +15,13 @@ jobs:
     name: Detect Relevant Path Changes
     runs-on: ubuntu-latest
     outputs:
+      run_all: ${{ steps.scope.outputs.run_all }}
+      python_versions: ${{ steps.scope.outputs.python_versions }}
+      react_versions: ${{ steps.scope.outputs.react_versions }}
+      main_changed: ${{ steps.filter.outputs.main_paths }}
+      typing_changed: ${{ steps.filter.outputs.typing_paths }}
+      shared_storage_changed: ${{ steps.filter.outputs.shared_storage_paths }}
+      windows_changed: ${{ steps.filter.outputs.windows_paths }}
       table_paths_changed: ${{ steps.filter.outputs.table_related_paths }}
       background_cb_changed: ${{ steps.filter.outputs.background_paths }}
       backend_cb_changed: ${{ steps.filter.outputs.backend_paths }}
@@ -78,7 +85,7 @@ jobs:
               - 'dash/_callback_context.py'
               - 'dash/_hooks.py'
               - 'dash/dash.py'
-              - '@dash-websocket-worker/**'
+              - '@plotly/dash-websocket-worker/**'
               - 'dash/dash-renderer/src/**'
               - 'tests/websocket/**'
             streaming_paths:
@@ -89,6 +96,97 @@ jobs:
               - 'dash/backends/**'
               - 'dash/dash-renderer/src/**'
               - 'tests/streaming/**'
+            main_paths:
+              - *shared_paths
+              - 'dash/**'
+              - 'tests/integration/**'
+              - 'tests/assets/**'
+              - 'tests/conftest.py'
+              - 'tests/utils.py'
+              - '@plotly/dash-test-components/**'
+              - '@plotly/dash-generator-test-component-*/**'
+              - '@plotly/dash-component-plugins/**'
+              - '@plotly/webpack-dash-dynamic-import/**'
+            typing_paths:
+              - *shared_paths
+              - 'dash/**/*.py'
+              - 'dash/development/**'
+              - 'components/*/src/**'
+              - 'tests/compliance/**'
+              - '@plotly/dash-generator-test-component-typescript/**'
+            shared_storage_paths:
+              - *shared_paths
+              - 'dash/_shared_storage/**'
+              - 'dash/_configs.py'
+              - 'dash/exceptions.py'
+              - 'dash/_stream_hub.py'
+              - 'dash/_streaming.py'
+              - 'dash/_callback.py'
+              - 'dash/_callback_context.py'
+              - 'dash/dash.py'
+              - 'dash/backends/**'
+              - 'dash/dash-renderer/src/**'
+              - 'tests/shared_storage/**'
+              - 'tests/conftest.py'
+              - 'tests/utils.py'
+            windows_paths:
+              - *shared_paths
+              - 'dash/dash-renderer/**'
+              - 'components/dash-html-components/**'
+              - 'dash/development/**'
+              - 'dash/*.py'
+              - 'tests/unit/test_resources.py'
+
+      # A file matches only if it matches every pattern, so these report
+      # whether anything outside frontend (or Python) sources changed.
+      - name: Detect which runtimes the change touches
+        id: runtimes
+        uses: dorny/paths-filter@v3
+        with:
+          predicate-quantifier: 'every'
+          filters: |
+            not_frontend_only:
+              - '**'
+              - '!**/*.{js,jsx,ts,tsx,mjs,cjs,css,less,scss,snap}'
+              - '!**/package{,-lock}.json'
+              - '!**/*.md'
+              - '!.ai/**'
+            not_python_only:
+              - '**'
+              - '!**/*.py'
+              - '!**/*.md'
+              - '!.ai/**'
+
+      # PRs run every job and the full Python x React matrix only when the
+      # change needs it. Pushes to the long-lived branches, manual runs and
+      # release PRs into master always run everything. 3.14 + React 18.3.1
+      # stays in every matrix because it carries the Percy snapshots.
+      - name: Pick test scope
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          NOT_FRONTEND_ONLY: ${{ steps.runtimes.outputs.not_frontend_only }}
+          NOT_PYTHON_ONLY: ${{ steps.runtimes.outputs.not_python_only }}
+        run: |
+          run_all=false
+          if [[ "$EVENT" != "pull_request" || "$BASE_REF" == "master" ]]; then
+            run_all=true
+          fi
+          python_versions='["3.10", "3.14"]'
+          react_versions='["18.3.1", "19.2.4"]'
+          if [[ "$run_all" != "true" && "$NOT_FRONTEND_ONLY" != "true" ]]; then
+            python_versions='["3.14"]'
+          fi
+          if [[ "$run_all" != "true" && "$NOT_PYTHON_ONLY" != "true" ]]; then
+            react_versions='["18.3.1"]'
+          fi
+          {
+            echo "run_all=$run_all"
+            echo "python_versions=$python_versions"
+            echo "react_versions=$react_versions"
+          } >> "$GITHUB_OUTPUT"
+          echo "run_all=$run_all python=$python_versions react=$react_versions"
 
   lint-unit:
     name: Lint & Unit Tests (Python ${{ matrix.python-version }})
@@ -219,8 +317,11 @@ jobs:
   test-typing:
     name: Typing Tests
     runs-on: ubuntu-latest
-    if: github.ref_name != 'master'
-    needs: build
+    needs: [build, changes_filter]
+    if: |
+      github.ref_name != 'master' && (
+        needs.changes_filter.outputs.run_all == 'true' ||
+        needs.changes_filter.outputs.typing_changed == 'true')
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -268,13 +369,16 @@ jobs:
 
   shared-storage:
     name: Run Shared Storage Tests (Python ${{ matrix.python-version }})
-    needs: build
+    needs: [build, changes_filter]
+    if: |
+      needs.changes_filter.outputs.run_all == 'true' ||
+      needs.changes_filter.outputs.shared_storage_changed == 'true'
     timeout-minutes: 20
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.14"]
+        python-version: ${{ fromJSON(needs.changes_filter.outputs.python_versions) }}
 
     # Redis service for the RedisSharedStorage backend.
     services:
@@ -341,15 +445,14 @@ jobs:
     name: Run Background & Async Callback Tests (Python ${{ matrix.python-version }})
     needs: [build, changes_filter]
     if: |
-      (github.event_name == 'push' && contains(fromJSON('["refs/heads/master", "refs/heads/dev", "refs/heads/next"]'), github.ref)) ||
-      github.event_name == 'workflow_dispatch' ||
+      needs.changes_filter.outputs.run_all == 'true' ||
       needs.changes_filter.outputs.background_cb_changed == 'true'
     timeout-minutes: 30
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.14"]
+        python-version: ${{ fromJSON(needs.changes_filter.outputs.python_versions) }}
 
     # Service container for Redis
     services:
@@ -454,15 +557,14 @@ jobs:
     name: Run Backend Callback Tests (Python ${{ matrix.python-version }})
     needs: [build, changes_filter]
     if: |
-      (github.event_name == 'push' && contains(fromJSON('["refs/heads/master", "refs/heads/dev", "refs/heads/next"]'), github.ref)) ||
-      github.event_name == 'workflow_dispatch' ||
+      needs.changes_filter.outputs.run_all == 'true' ||
       needs.changes_filter.outputs.backend_cb_changed == 'true'
     timeout-minutes: 30
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.14"]
+        python-version: ${{ fromJSON(needs.changes_filter.outputs.python_versions) }}
 
     services:
       redis:
@@ -529,8 +631,7 @@ jobs:
     name: Table Unit/Lint Tests (Python ${{ matrix.python-version }})
     needs: [build, changes_filter]
     if: |
-      (github.event_name == 'push' && contains(fromJSON('["refs/heads/master", "refs/heads/dev", "refs/heads/next"]'), github.ref)) ||
-      github.event_name == 'workflow_dispatch' ||
+      needs.changes_filter.outputs.run_all == 'true' ||
       needs.changes_filter.outputs.table_paths_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -588,8 +689,7 @@ jobs:
     # Conditional execution:
     # OR if the 'changes_filter' job detected changes in 'table_related_paths'.
     if: |
-      (github.event_name == 'push' && contains(fromJSON('["refs/heads/master", "refs/heads/dev", "refs/heads/next"]'), github.ref)) ||
-      github.event_name == 'workflow_dispatch' ||
+      needs.changes_filter.outputs.run_all == 'true' ||
       needs.changes_filter.outputs.table_paths_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -653,15 +753,14 @@ jobs:
     name: WebSocket Tests (Python ${{ matrix.python-version }})
     needs: [build, changes_filter]
     if: |
-      (github.event_name == 'push' && contains(fromJSON('["refs/heads/master", "refs/heads/dev", "refs/heads/next"]'), github.ref)) ||
-      github.event_name == 'workflow_dispatch' ||
+      needs.changes_filter.outputs.run_all == 'true' ||
       needs.changes_filter.outputs.websocket_changed == 'true'
     timeout-minutes: 30
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.14"]
+        python-version: ${{ fromJSON(needs.changes_filter.outputs.python_versions) }}
 
     steps:
       - name: Checkout repository
@@ -715,15 +814,14 @@ jobs:
     name: Streaming Callback Tests (Python ${{ matrix.python-version }})
     needs: [build, changes_filter]
     if: |
-      (github.event_name == 'push' && contains(fromJSON('["refs/heads/master", "refs/heads/dev", "refs/heads/next"]'), github.ref)) ||
-      github.event_name == 'workflow_dispatch' ||
+      needs.changes_filter.outputs.run_all == 'true' ||
       needs.changes_filter.outputs.streaming_changed == 'true'
     timeout-minutes: 30
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.14"]
+        python-version: ${{ fromJSON(needs.changes_filter.outputs.python_versions) }}
 
     steps:
       - name: Checkout repository
@@ -777,14 +875,17 @@ jobs:
 
   test-main:
     name: Main Dash Tests (Python ${{ matrix.python-version }}, React ${{ matrix.react-version }}, Group ${{ matrix.test-group }})
-    needs: build
+    needs: [build, changes_filter]
+    if: |
+      needs.changes_filter.outputs.run_all == 'true' ||
+      needs.changes_filter.outputs.main_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.14"]
-        react-version: ["18.3.1", "19.2.4"]
+        python-version: ${{ fromJSON(needs.changes_filter.outputs.python_versions) }}
+        react-version: ${{ fromJSON(needs.changes_filter.outputs.react_versions) }}
         test-group: ["1", "2", "3"]
 
     env:
@@ -878,16 +979,15 @@ jobs:
     name: HTML Components Tests (Python ${{ matrix.python-version }}, React ${{ matrix.react-version }})
     needs: [build, changes_filter]
     if: |
-      (github.event_name == 'push' && contains(fromJSON('["refs/heads/master", "refs/heads/dev", "refs/heads/next"]'), github.ref)) ||
-      github.event_name == 'workflow_dispatch' ||
+      needs.changes_filter.outputs.run_all == 'true' ||
       needs.changes_filter.outputs.html_paths_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.14"]
-        react-version: ["18.3.1", "19.2.4"]
+        python-version: ${{ fromJSON(needs.changes_filter.outputs.python_versions) }}
+        react-version: ${{ fromJSON(needs.changes_filter.outputs.react_versions) }}
 
     env:
       REACT_VERSION: ${{ matrix.react-version }}
@@ -982,7 +1082,10 @@ jobs:
   build-windows:
     name: Build on Windows
     runs-on: windows-latest
-    needs: build
+    needs: [build, changes_filter]
+    if: |
+      needs.changes_filter.outputs.run_all == 'true' ||
+      needs.changes_filter.outputs.windows_changed == 'true'
     timeout-minutes: 30
 
     steps:
@@ -1034,15 +1137,15 @@ jobs:
     name: DCC Lint Tests (Python ${{ matrix.python-version }})
     needs: [build, changes_filter]
     if: |
-      (github.event_name == 'push' && contains(fromJSON('["refs/heads/master", "refs/heads/dev", "refs/heads/next"]'), github.ref)) ||
-      github.event_name == 'workflow_dispatch' ||
+      needs.changes_filter.outputs.run_all == 'true' ||
       needs.changes_filter.outputs.dcc_paths_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.14"]
+        # The pinned black crashes on Python 3.14.
+        python-version: ["3.10"]
 
     steps:
       - name: Checkout repository
@@ -1073,9 +1176,7 @@ jobs:
           python -m pip install "setuptools<80.0.0"
           find packages -name dash-*.whl -print -exec sh -c 'pip install "{}[ci,testing,dev]"' \;
 
-      # The pinned black crashes on Python 3.14.
       - name: Lint DCC
-        if: matrix.python-version == '3.10'
         run: |
           cd components/dash-core-components
           npm ci
@@ -1085,16 +1186,15 @@ jobs:
     name: DCC Integration Tests (Python ${{ matrix.python-version }}, React ${{ matrix.react-version }}, Group ${{ matrix.test-group }})
     needs: [build, changes_filter]
     if: |
-      (github.event_name == 'push' && contains(fromJSON('["refs/heads/master", "refs/heads/dev", "refs/heads/next"]'), github.ref)) ||
-      github.event_name == 'workflow_dispatch' ||
+      needs.changes_filter.outputs.run_all == 'true' ||
       needs.changes_filter.outputs.dcc_paths_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.14"]
-        react-version: ["18.3.1", "19.2.4"]
+        python-version: ${{ fromJSON(needs.changes_filter.outputs.python_versions) }}
+        react-version: ${{ fromJSON(needs.changes_filter.outputs.react_versions) }}
         test-group: ["1", "2", "3"]
 
     env:
@@ -1180,8 +1280,7 @@ jobs:
     name: Dash Table Visual Tests
     needs: [build, changes_filter]
     if: |
-      (github.event_name == 'push' && contains(fromJSON('["refs/heads/master", "refs/heads/dev", "refs/heads/next"]'), github.ref)) ||
-      github.event_name == 'workflow_dispatch' ||
+      needs.changes_filter.outputs.run_all == 'true' ||
       needs.changes_filter.outputs.table_paths_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
