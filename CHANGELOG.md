@@ -8,6 +8,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - [#4203](https://github.com/plotly/dash/pull/4203) Add a Copy button to each error in the debug toolbar, which copies the error message and its traceback to the clipboard. Closes [#3624](https://github.com/plotly/dash/issues/3624).
 - [#4204](https://github.com/plotly/dash/pull/4204) Add `DASH_HOST` and `DASH_PORT` environment variables to set the listen address for `Dash.run`, taking precedence over the generic `HOST` and `PORT` variables. Fixes [#3400](https://github.com/plotly/dash/issues/3400).
 - Add the `loading` prop to `html.Img` and `html.Iframe`, so `loading="lazy"` turns on the browser's lazy loading. Fixes [#2423](https://github.com/plotly/dash/issues/2423).
+- Add `handle_labels` to `dcc.RangeSlider` and `handle_label` to `dcc.Slider` so apps can provide accessible names for slider handles. Fixes [#4253](https://github.com/plotly/dash/issues/4253).
 
 ### Fixed
 - [#4218](https://github.com/plotly/dash/pull/4218) Fix `pages_folder` written with `/` on Windows, such as `"src/pages"`, giving wrong page module names and paths. Fixes [#4217](https://github.com/plotly/dash/issues/4217).

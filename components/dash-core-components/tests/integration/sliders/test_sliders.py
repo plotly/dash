@@ -761,3 +761,51 @@ def test_slsl020_empty_mark_labels_keep_tick_alignment(dash_dcc):
     assert labeled_mark.size["height"] == 12
     assert empty_mark.size["height"] == labeled_mark.size["height"]
     assert dash_dcc.get_logs() == []
+
+
+def test_slsl021_handle_labels(dash_dcc):
+    app = Dash(__name__)
+    app.layout = html.Div(
+        [
+            dcc.RangeSlider(
+                id="labeled-range",
+                value=[10, 20],
+                handle_labels=["Years, from", "Years, to"],
+            ),
+            dcc.RangeSlider(id="default-range", value=[10, 20]),
+            dcc.RangeSlider(
+                id="partial-range",
+                value=[10, 20],
+                handle_labels=["Years, from"],
+            ),
+            dcc.Slider(id="labeled-slider", value=10, handle_label="Year"),
+            dcc.Slider(id="default-slider", value=10),
+        ]
+    )
+
+    dash_dcc.start_server(app)
+
+    labeled_range = dash_dcc.find_elements('#labeled-range [role="slider"]')
+    assert [thumb.get_attribute("aria-label") for thumb in labeled_range] == [
+        "Years, from",
+        "Years, to",
+    ]
+
+    default_range = dash_dcc.find_elements('#default-range [role="slider"]')
+    assert [thumb.get_attribute("aria-label") for thumb in default_range] == [
+        "Minimum",
+        "Maximum",
+    ]
+
+    partial_range = dash_dcc.find_elements('#partial-range [role="slider"]')
+    assert [thumb.get_attribute("aria-label") for thumb in partial_range] == [
+        "Years, from",
+        "Maximum",
+    ]
+
+    labeled_slider = dash_dcc.find_element('#labeled-slider [role="slider"]')
+    assert labeled_slider.get_attribute("aria-label") == "Year"
+
+    default_slider = dash_dcc.find_element('#default-slider [role="slider"]')
+    assert default_slider.get_attribute("aria-label") is None
+    assert dash_dcc.get_logs() == []
