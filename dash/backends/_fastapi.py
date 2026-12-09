@@ -343,17 +343,20 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
         async def timed_send(message: Message) -> None:
             timing_information = getattr(request.state, "timing_information", None)
             if message["type"] == "http.response.start" and timing_information:
-                dash_total = timing_information.get("__dash_server")
-                if dash_total is not None:
-                    dash_total["dur"] = round((time.time() - dash_total["dur"]) * 1000)
                 headers = list(message.get("headers", []))
                 for name, info in timing_information.items():
+                    dur = info.get("dur")
+                    if name == "__dash_server" and dur is not None:
+                        # Holds the request's start time until now.
+                        dur = round((time.time() - dur) * 1000)
                     value = name
                     if info.get("desc") is not None:
                         value += f';desc="{info["desc"]}"'
-                    if info.get("dur") is not None:
-                        value += f";dur={info['dur']}"
-                    headers.append((b"server-timing", value.encode("latin-1")))
+                    if dur is not None:
+                        value += f";dur={dur}"
+                    headers.append(
+                        (b"server-timing", value.encode("latin-1", "replace"))
+                    )
                 message = {**message, "headers": headers}
             await send(message)
 
@@ -866,9 +869,8 @@ class FastAPIDashServer(BaseDashServer[FastAPI]):
 
         return _dispatch
 
-    def register_timing_hooks(self, first_run: bool):
-        if first_run:
-            self._enable_timing = True
+    def register_timing_hooks(self, _first_run: bool):
+        self._enable_timing = True
 
     def register_callback_api_routes(
         self, callback_api_paths: Dict[str, Callable[..., Any]]
