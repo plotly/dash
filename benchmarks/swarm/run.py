@@ -15,6 +15,10 @@ line), each in the agent image, which every host must have pulled::
 
 Agent reports come back over the SSH session's stdout, so no copying is
 needed. Hosts need NTP-synced clocks (the default on cloud VMs) and Docker.
+
+While a step runs, each ``--interval`` window is printed once every agent
+has reported it: users, actions/s, errors, p95s, the HTTP phases, server
+worker CPU and the busiest agent's CPU. The merged timeline is in ``--out``.
 """
 import argparse
 import concurrent.futures
@@ -24,13 +28,19 @@ import os
 import shlex
 import subprocess
 import sys
+import threading
 import time
 
 try:
-    from .aggregate import aggregate, table
+    from .aggregate import aggregate, live_line, merge_window, table
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from aggregate import aggregate, table  # type: ignore[no-redef]
+    from aggregate import (  # type: ignore[no-redef]
+        aggregate,
+        live_line,
+        merge_window,
+        table,
+    )
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONTAINER = "dash-swarm-agent"
@@ -52,6 +62,8 @@ def _agent_args(args, users, start_at, agent_id):
         str(args.ramp),
         "--duration",
         str(args.duration),
+        "--interval",
+        str(args.interval),
         "--agent-id",
         agent_id,
         "--out",
@@ -112,18 +124,76 @@ def _ssh(host, command):
     ]
 
 
-def _run(command, timeout):
+class Live:
+    """Prints each window, in order, once every agent has reported it or
+    exited."""
+
+    def __init__(self, agents, interval):
+        self.agents = set(agents)
+        self.done = set()
+        self.interval = interval
+        self.windows = {}
+        self.printed = -1
+        self.lock = threading.Lock()
+
+    def add(self, entry):
+        with self.lock:
+            if entry["window"] > self.printed:
+                self.windows.setdefault(entry["window"], {})[entry["agent"]] = entry
+                self._flush()
+
+    def agent_done(self, agent):
+        with self.lock:
+            self.done.add(agent)
+            self._flush()
+
+    def _flush(self):
+        for index in sorted(self.windows):
+            entries = self.windows[index]
+            if self.agents - self.done - entries.keys():
+                return
+            line = live_line(merge_window(list(entries.values()), self.interval))
+            print("  " + line, flush=True)
+            del self.windows[index]
+            self.printed = index
+
+
+def _run(command, timeout, live):
     host, cmd = command
+    proc = subprocess.Popen(  # pylint: disable=consider-using-with
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    stderr = []
+    reader = threading.Thread(target=lambda: stderr.extend(proc.stderr), daemon=True)
+    reader.start()
+    timer = threading.Timer(timeout, proc.kill)
+    timer.start()
+    report = None
     try:
-        proc = subprocess.run(
-            cmd,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
+        for line in proc.stdout:
+            if not line.startswith("{"):
+                continue
+            try:
+                data = json.loads(line)
+            except ValueError:
+                continue
+            if data.get("kind") == "interval":
+                live.add(data)
+            else:
+                report = data
+        proc.wait()
+    finally:
+        timed_out = not timer.is_alive()
+        timer.cancel()
+        reader.join(5)
+        live.agent_done(host)
+    if timed_out:
         if cmd[0] == "ssh":
             # Killing ssh leaves the container (and its browsers) running,
             # adding load to the next step.
@@ -135,10 +205,10 @@ def _run(command, timeout):
                 check=False,
             )
         return host, None, "timed out"
-    lines = [line for line in proc.stdout.splitlines() if line.startswith("{")]
-    if proc.returncode != 0 or not lines:
-        return host, None, (proc.stderr.strip().splitlines() or ["no output"])[-1]
-    return host, json.loads(lines[-1]), None
+    if proc.returncode != 0 or report is None:
+        lines = "".join(stderr).strip().splitlines()
+        return host, None, (lines or ["no output"])[-1]
+    return host, report, None
 
 
 def run_step(args, users):
@@ -146,9 +216,10 @@ def run_step(args, users):
     start_at = time.time() + args.lead
     commands = _commands(args, users, start_at)
     timeout = args.lead + args.ramp + args.duration + 120
+    live = Live([host for host, _ in commands], args.interval)
     reports, failed = [], []
     with concurrent.futures.ThreadPoolExecutor(len(commands)) as pool:
-        for host, report, error in pool.map(lambda c: _run(c, timeout), commands):
+        for host, report, error in pool.map(lambda c: _run(c, timeout, live), commands):
             if report is None:
                 print(f"  {host}: {error}", flush=True)
                 failed.append(host)
@@ -179,6 +250,9 @@ def main(argv=None):
     parser.add_argument("--ramp", type=float, default=30.0)
     parser.add_argument("--duration", type=float, default=60.0)
     parser.add_argument("--lead", type=float, default=20.0)
+    parser.add_argument(
+        "--interval", type=float, default=5.0, help="seconds per timeline window"
+    )
     parser.add_argument("--max-p95", type=float, default=1000.0)
     parser.add_argument("--out")
     args = parser.parse_args(argv)
@@ -197,7 +271,13 @@ def main(argv=None):
                         "target": args.target,
                         "params": {
                             k: getattr(args, k)
-                            for k in ("scenario", "think", "ramp", "duration")
+                            for k in (
+                                "scenario",
+                                "think",
+                                "ramp",
+                                "duration",
+                                "interval",
+                            )
                         },
                         "steps": steps,
                     },

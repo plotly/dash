@@ -8,6 +8,11 @@ machine ran past 85% CPU (p90 of the window's samples) are flagged: their
 browsers were the bottleneck. Agents that got their browsers up after the
 shared start are flagged too: their ramp was squeezed and the swarm did not
 start together.
+
+The agents' timelines merge window by window (they share the start and the
+interval), into ``timeline``: per window, users, actions/s, errors, every
+metric's percentiles, the busiest agent's CPU and each server worker's peak
+CPU.
 """
 import argparse
 import json
@@ -23,6 +28,83 @@ except ImportError:
 COUNTS = ("actions", "errors", "page_errors", "users_failed", "reloads")
 AGENT_BOUND_PCT = 85
 LATE_S = 1.0
+LIVE_METRICS = ("http", "ws", "stream_first")
+HTTP_PHASES = ("queue", "server", "network", "download", "render")
+
+
+def merge_window(entries, interval):
+    """One window of the swarm from the agents' entries for it."""
+    hists, workers, agent_cpu = {}, {}, []
+    for e in entries:
+        for name, data in e.get("histograms", {}).items():
+            hists.setdefault(name, Histogram()).merge(Histogram.from_json(data))
+        for name, pct in e.get("workers", {}).items():
+            workers[name] = max(workers.get(name, 0), pct)
+        if e.get("cpu_pct") is not None:
+            agent_cpu.append(e["cpu_pct"])
+    first = entries[0]
+    actions = sum(e.get("actions", 0) for e in entries)
+    errors = sum(e.get("errors", 0) for e in entries)
+    users = [e["users"] for e in entries if e.get("users") is not None]
+    return {
+        "window": first["window"],
+        "t": first["t"],
+        "at": first["at"],
+        "agents": len(entries),
+        "users": sum(users) if users else None,
+        "actions": actions,
+        "errors": errors,
+        "actions_per_s": round(actions / interval, 1),
+        "agent_cpu_max_pct": max(agent_cpu) if agent_cpu else None,
+        "workers": dict(sorted(workers.items())),
+        "metrics": {k: h.summary() for k, h in sorted(hists.items())},
+    }
+
+
+def merge_timelines(reports):
+    timed = [r for r in reports if r.get("timeline")]
+    if not timed:
+        return []
+    starts = {r["start"] for r in timed}
+    intervals = {r["interval"] for r in timed}
+    if max(starts) - min(starts) > LATE_S or len(intervals) > 1:
+        print(
+            "no timeline: agent windows do not line up (reports from different "
+            "runs, or agents given different --start-at or --interval)",
+            file=sys.stderr,
+        )
+        return []
+    windows = {}
+    for r in timed:
+        for entry in r["timeline"]:
+            windows.setdefault(entry["window"], []).append(entry)
+    interval = intervals.pop()
+    return [merge_window(windows[i], interval) for i in sorted(windows)]
+
+
+def live_line(window):
+    """One window as a line, for watching a run."""
+    m = window["metrics"]
+    parts = [
+        f"+{window['t']:>5.0f}s",
+        f"users {window['users'] if window['users'] is not None else '-':>5}",
+        f"{window['actions_per_s']:>6} act/s",
+        f"err {window['errors']:>3}",
+    ]
+    for name in LIVE_METRICS:
+        if name in m:
+            parts.append(f"{name} p95 {m[name]['p95']:>7}ms")
+    phases = [f"{p} {m[f'http.{p}']['p50']}" for p in HTTP_PHASES if f"http.{p}" in m]
+    if phases:
+        parts.append("http p50 ms: " + " / ".join(phases))
+    if window["workers"]:
+        parts.append(
+            f"server cpu max {max(window['workers'].values()):.0f}% "
+            f"({len(window['workers'])} workers)"
+        )
+    if window["agent_cpu_max_pct"] is not None:
+        parts.append(f"agent cpu {window['agent_cpu_max_pct']}%")
+    return "  ".join(parts)
 
 
 def aggregate(reports):
@@ -55,6 +137,7 @@ def aggregate(reports):
         "late_agents": late,
         "metrics": {k: h.summary() for k, h in sorted(hists.items())},
         "histograms": {k: h.to_json() for k, h in sorted(hists.items())},
+        "timeline": merge_timelines(reports),
     }
 
 

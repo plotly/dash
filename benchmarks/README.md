@@ -147,6 +147,32 @@ Reports from any number of agents merge exactly (`swarm/aggregate.py`):
 python -m benchmarks.swarm.aggregate reports/*.json --out swarm.json
 ```
 
+### Client and server timings over time
+
+The swarm app turns on the same `Server-Timing` hooks debug mode uses, and
+records `cb` (the callback body) and `cpu` (the worker's CPU, named by host
+and pid) with `callback_context.record_timing`. The agents read the header
+from each request's Resource Timing entry, so every HTTP click is also split
+into `http.queue` (renderer work before the request), `http.server`,
+`http.network`, `http.download` and `http.render` (response to DOM update),
+plus `http.callback`. `http.network` is the time to first byte minus the
+server's time, so it also holds the server's own queueing before Dash sees
+the request: busy workers show up there. This works against any deployment, nothing runs on the
+server side.
+
+Every `--interval` seconds (default 5) each agent reports a window: users,
+actions, errors, histograms, its own CPU and the server workers' CPU.
+`run.py` prints a line per window once every agent has sent it, and `--out`
+keeps the merged timeline of each step. Plot it:
+
+```bash
+python -m benchmarks.swarm.timeline swarm.json --html swarm.html
+```
+
+The websocket and streaming scenarios have no per-request header, so they
+keep only their end-to-end times for now. Rebuild and re-pull the agent image
+after updating: an older image rejects `--interval`.
+
 ## Serialization (`serialization/`)
 
 How long Dash takes to turn a callback response or a layout into JSON, on the

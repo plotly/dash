@@ -9,7 +9,12 @@ One page, three things to click, each measured by the agents in the browser:
   frames ``SWARM_INTERVAL`` seconds apart, the last one ending in ``done``.
 
 ``SWARM_WORK_MS`` adds that much ``asyncio.sleep`` to the plain callbacks, like
-a query. Serve it the way a deployment would, for example::
+a query.
+
+Every callback response carries a ``Server-Timing`` header, which the agents
+read in the page: ``__dash_server`` (the whole request), ``cb`` (the callback
+body) and ``cpu`` (this worker's CPU since its last report, described by the
+worker's host and pid). Serve it the way a deployment would, for example::
 
     SWARM_BACKEND=fastapi \\
         uvicorn benchmarks.swarm.app:server --host 0.0.0.0 --workers 4
@@ -20,8 +25,18 @@ pods, and ``SWARM_SECRET`` must be the same everywhere the app runs.
 """
 import asyncio
 import os
+import socket
+import time
 
-from dash import Dash, Input, Output, LocalSharedStorage, RedisSharedStorage, html
+from dash import (
+    Dash,
+    Input,
+    Output,
+    LocalSharedStorage,
+    RedisSharedStorage,
+    ctx,
+    html,
+)
 
 BACKEND = os.environ.get("SWARM_BACKEND", "fastapi")
 REDIS_URL = os.environ.get("SWARM_REDIS_URL")
@@ -38,6 +53,34 @@ app = Dash(
     else LocalSharedStorage,
 )
 app.server.secret_key = os.environ.get("SWARM_SECRET", "swarm")
+# The same hooks debug mode uses, without the rest of debug mode.
+app.backend.register_timing_hooks(True)
+
+CPU_SAMPLE_S = 1.0
+_cpu = {"wall": time.monotonic(), "cpu": time.process_time(), "pct": 0.0}
+WORKER = f"{socket.gethostname()}:{os.getpid()}"
+
+
+def _worker_cpu_pct():
+    now, cpu = time.monotonic(), time.process_time()
+    elapsed = now - _cpu["wall"]
+    if elapsed >= CPU_SAMPLE_S:
+        _cpu["pct"] = 100 * (cpu - _cpu["cpu"]) / elapsed
+        _cpu["wall"], _cpu["cpu"] = now, cpu
+    return _cpu["pct"]
+
+
+async def _work(timed):
+    started = time.perf_counter()
+    if WORK:
+        await asyncio.sleep(WORK)
+    if not timed:
+        # Websocket callbacks have no response headers to carry timings.
+        return
+    ctx.record_timing("cb", time.perf_counter() - started)
+    # record_timing takes seconds and reports milliseconds, so a percent
+    # passes through it divided by 1000.
+    ctx.record_timing("cpu", _worker_cpu_pct() / 1000, WORKER)
 
 
 def _section(name):
@@ -60,8 +103,7 @@ app.layout = html.Div(
     prevent_initial_call=True,
 )
 async def http_clicked(n):
-    if WORK:
-        await asyncio.sleep(WORK)
+    await _work(timed=True)
     return f"clicked {n}"
 
 
@@ -74,8 +116,7 @@ if WS:
         websocket=True,
     )
     async def ws_clicked(n):
-        if WORK:
-            await asyncio.sleep(WORK)
+        await _work(timed=False)
         return f"clicked {n}"
 
 
