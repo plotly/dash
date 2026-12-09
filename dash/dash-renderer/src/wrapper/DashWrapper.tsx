@@ -143,8 +143,13 @@ function DashWrapper({
             newRender.current = false;
             remountedThisRender.current = false;
         }
-        renderedPath.current = componentPath;
     }, [_newRender]);
+
+    // A component keyed by id stays mounted when it moves (eg. a Patch
+    // delete before it) and may not get a fresh render from its parent.
+    const pathChanged =
+        stringifyPath(renderedPath.current) !== stringifyPath(componentPath);
+    renderedPath.current = componentPath;
 
     const setProps = (newProps: UpdatePropsPayload) => {
         const {id} = renderComponentProps;
@@ -558,7 +563,7 @@ function DashWrapper({
     };
 
     let hydrated = null;
-    if (renderH in memoizedKeys.current && !newRender.current) {
+    if (renderH in memoizedKeys.current && !newRender.current && !pathChanged) {
         hydrated = React.isValidElement(memoizedKeys.current[renderH])
             ? memoizedKeys.current[renderH]
             : null;
