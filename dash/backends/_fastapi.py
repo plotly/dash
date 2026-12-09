@@ -24,7 +24,7 @@ try:
     from fastapi.routing import APIRoute
     from fastapi.staticfiles import StaticFiles
     from starlette.responses import Response as StarletteResponse
-    from starlette.datastructures import Headers, MutableHeaders
+    from starlette.datastructures import Headers
     from starlette.exceptions import HTTPException
     from starlette.requests import HTTPConnection
     from starlette.routing import Match
@@ -241,15 +241,18 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
         dash_server: FastAPIDashServer,
         before_request_funcs: list,
         after_request_funcs: list,
-        enable_timing: bool = False,
     ) -> None:
         self.app = app
         self.dash_app = dash_app
         self.dash_server = dash_server
         self.before_request_funcs = before_request_funcs
         self.after_request_funcs = after_request_funcs
-        self.enable_timing = enable_timing
         self._dev_tools_initialized = False
+
+    @property
+    def enable_timing(self) -> bool:
+        # Dev tools turn timing on after this middleware is built.
+        return self.dash_server._enable_timing  # pylint: disable=protected-access
 
     async def _initialize_dev_tools(self) -> None:
         """Initialize dev tools from environment config on first run."""
@@ -333,17 +336,28 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
 
         return hooked_send
 
-    def _finalize_timing(self, request: Request) -> dict | None:
-        """Calculate final timing information and return headers to add."""
-        if not self.enable_timing or not hasattr(request.state, "timing_information"):
-            return None
+    @staticmethod
+    def _timing_send(request: Request, send: Send) -> Send:
+        """Wrap ``send`` to add the Server-Timing headers to the response."""
 
-        timing_information = request.state.timing_information
-        dash_total = timing_information.get("__dash_server", None)
-        if dash_total is not None:
-            dash_total["dur"] = round((time.time() - dash_total["dur"]) * 1000)
+        async def timed_send(message: Message) -> None:
+            timing_information = getattr(request.state, "timing_information", None)
+            if message["type"] == "http.response.start" and timing_information:
+                dash_total = timing_information.get("__dash_server")
+                if dash_total is not None:
+                    dash_total["dur"] = round((time.time() - dash_total["dur"]) * 1000)
+                headers = list(message.get("headers", []))
+                for name, info in timing_information.items():
+                    value = name
+                    if info.get("desc") is not None:
+                        value += f';desc="{info["desc"]}"'
+                    if info.get("dur") is not None:
+                        value += f";dur={info['dur']}"
+                    headers.append((b"server-timing", value.encode("latin-1")))
+                message = {**message, "headers": headers}
+            await send(message)
 
-        return timing_information
+        return timed_send
 
     async def _handle_error(
         self, error: Exception, scope: Scope, receive: Receive, send: Send
@@ -402,7 +416,9 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
         is_dash_route = self._is_dash_route(scope)
         request = Request(scope, receive=receive)
         token = set_current_request(request)
-        hooked_send = self._after_hooks_send(request, scope, receive, send)
+        hooked_send = self._timing_send(
+            request, self._after_hooks_send(request, scope, receive, send)
+        )
 
         try:
             body = None
@@ -427,8 +443,6 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
                 # The body stream is consumed, replay it for handlers reading it.
                 receive = _replay_body(body, receive)
             await self.app(scope, receive, hooked_send)
-
-            self._finalize_timing(request)
 
         except Exception as e:  # pylint: disable=W0718
             await self._handle_error(e, scope, receive, hooked_send)
@@ -910,26 +924,7 @@ class FastAPIDashServer(BaseDashServer[FastAPI]):
             dash_server=self,
             before_request_funcs=self._before_request_funcs,
             after_request_funcs=self._after_request_funcs,
-            enable_timing=self._enable_timing,
         )
-
-        # Add timing middleware separately if enabled (needs to modify response headers)
-        if self._enable_timing:
-
-            @self.server.middleware("http")
-            async def timing_headers_middleware(request: Request, call_next):
-                response = await call_next(request)
-                timing_information = getattr(request.state, "timing_information", None)
-                if timing_information is not None:
-                    headers = MutableHeaders(response.headers)
-                    for name, info in timing_information.items():
-                        value = name
-                        if info.get("desc") is not None:
-                            value += f';desc="{info["desc"]}"'
-                        if info.get("dur") is not None:
-                            value += f";dur={info['dur']}"
-                        headers.append("Server-Timing", value)
-                return response
 
     async def _run_ws_hooks(
         self, hooks, websocket: "WebSocket", *args, default_reason: str = "Rejected"
