@@ -360,6 +360,54 @@ def test_no_proxy_success(mocker, caplog, empty_environ, setlevel_warning):
         assert STARTUP_MESSAGE in caplog.text
 
 
+def test_host_port_from_environ(mocker, caplog, empty_environ):
+    os.environ["HOST"] = "1.2.3.4"
+    os.environ["PORT"] = "8788"
+    app = Dash()
+    mocker.patch.object(app.server, "run")
+
+    app.run()
+
+    assert "Dash is running on http://1.2.3.4:8788/\n" in caplog.text
+
+
+def test_dash_host_port_from_environ(mocker, caplog, empty_environ):
+    os.environ["DASH_HOST"] = "5.6.7.8"
+    os.environ["DASH_PORT"] = "8989"
+    app = Dash()
+    mocker.patch.object(app.server, "run")
+
+    app.run()
+
+    assert "Dash is running on http://5.6.7.8:8989/\n" in caplog.text
+
+
+def test_dash_host_port_take_precedence(mocker, caplog, empty_environ):
+    os.environ["HOST"] = "1.2.3.4"
+    os.environ["PORT"] = "8788"
+    os.environ["DASH_HOST"] = "5.6.7.8"
+    os.environ["DASH_PORT"] = "8989"
+    app = Dash()
+    mocker.patch.object(app.server, "run")
+
+    app.run()
+
+    assert "Dash is running on http://5.6.7.8:8989/\n" in caplog.text
+
+
+def test_host_port_args_beat_environ(mocker, caplog, empty_environ):
+    os.environ["HOST"] = "1.2.3.4"
+    os.environ["PORT"] = "8788"
+    os.environ["DASH_HOST"] = "5.6.7.8"
+    os.environ["DASH_PORT"] = "8989"
+    app = Dash()
+    mocker.patch.object(app.server, "run")
+
+    app.run(host="9.9.9.9", port=9090)
+
+    assert "Dash is running on http://9.9.9.9:9090/\n" in caplog.text
+
+
 @pytest.mark.parametrize(
     "proxy, host, port, path",
     [
