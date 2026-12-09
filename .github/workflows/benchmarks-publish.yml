@@ -101,9 +101,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install "setuptools<80.0.0"
-          python -m pip install -e .[ci,dev,testing,async,fastapi,quart]
-          python -m pip install gunicorn uvicorn psutil
+          python -m pip install -e .[ci,dev,testing]
       - run: npm run build
+      # After the build: the uvloop that uvicorn[standard] brings breaks the
+      # pinned black that the build runs.
+      - name: Install the backends
+        run: python -m pip install -e .[async,fastapi,quart] gunicorn uvicorn psutil
       - name: Run the sweep
         env:
           BENCH_RUNNER: GitHub Actions ubuntu-latest
@@ -136,9 +139,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install "setuptools<80.0.0"
-          python -m pip install -e .[ci,dev,testing,async,fastapi,quart]
-          python -m pip install gunicorn uvicorn psutil
+          python -m pip install -e .[ci,dev,testing]
       - run: npm run build
+      # After the build: the uvloop that uvicorn[standard] brings breaks the
+      # pinned black that the build runs.
+      - name: Install the backends
+        run: python -m pip install -e .[async,fastapi,quart] gunicorn uvicorn psutil
       - name: Run the sweep
         env:
           BENCH_RUNNER: GitHub Actions ubuntu-latest
