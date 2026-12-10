@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,9 @@ THIS_DIR = Path(__file__).parent
             str(THIS_DIR / "custom_pages"),
             "/chapter-1/page-1",
         ),
+        ("pages.landing_pages", None, str(THIS_DIR / "pages"), "/landing-pages"),
+        ("pages.subpages.report", None, str(THIS_DIR / "pages"), "/subpages/report"),
+        ("views.overviews", None, str(THIS_DIR / "views"), "/overviews"),
         # can this even be called with  CONFIG.pages_folder set to None?
         ("dir.my_page", None, None, "/dir/my-page"),
         # is this behaviour right? why is filename ignored when template has a value?
@@ -56,6 +60,21 @@ def test_module_name_is_package(module_name, expected):
     ],
 )
 def test_path_to_module_name(path, expected):
+    assert _pages._path_to_module_name(path) == expected
+
+
+@pytest.mark.parametrize(
+    "path, expected",
+    [
+        (r"\sub_dir/custom_pages", "sub_dir.custom_pages"),
+        (r"\src/pages\home.py", "src.pages.home"),
+        (r"\sub_dir\custom_pages", "sub_dir.custom_pages"),
+    ],
+)
+def test_path_to_module_name_windows_mixed_separators(monkeypatch, path, expected):
+    # a pages_folder written as "src/pages" on Windows mixes "/" and "\\"
+    monkeypatch.setattr(os, "sep", "\\")
+    monkeypatch.setattr(os, "altsep", "/")
     assert _pages._path_to_module_name(path) == expected
 
 

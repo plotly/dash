@@ -1,5 +1,8 @@
+import os
+import shutil
 from pathlib import Path
 
+from setuptools._distutils.filelist import FileList
 from setuptools.config.pyprojecttoml import apply_configuration
 from setuptools.dist import Distribution
 
@@ -17,3 +20,51 @@ def test_only_dash_is_packaged(monkeypatch):
     assert "dash" in packages
     assert "dash.testing" in packages
     assert [p for p in packages if p != "dash" and not p.startswith("dash.")] == []
+
+
+LABEXTENSION_FILES = [
+    "package.json",
+    "install.json",
+    "static/remoteEntry.abc123.js",
+    "static/509.abc123.js",
+]
+
+
+def _labextension_tree(root):
+    for name in ["pyproject.toml", "MANIFEST.in", "README.md", "dash/version.py"]:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / name, root / name)
+    for name in LABEXTENSION_FILES:
+        path = root / "dash" / "labextension" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}")
+
+
+def test_sdist_includes_prebuilt_labextension(tmp_path, monkeypatch):
+    # conda-forge builds the wheel from the sdist, so the sdist must carry the
+    # whole static bundle or the installed extension has no remoteEntry.
+    _labextension_tree(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    file_list = FileList()
+    file_list.findall()
+    for line in (tmp_path / "MANIFEST.in").read_text().splitlines():
+        if line.strip():
+            file_list.process_template_line(line)
+
+    for name in LABEXTENSION_FILES:
+        assert f"dash/labextension/{name}" in file_list.files
+
+
+def test_labextension_installed_as_prebuilt(tmp_path, monkeypatch):
+    _labextension_tree(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    dist = apply_configuration(Distribution(), tmp_path / "pyproject.toml")
+
+    dest = "share/jupyter/labextensions/@plotly/dash-jupyterlab"
+    installed = {
+        os.path.join(target, os.path.basename(source)).replace(os.sep, "/")
+        for target, sources in dist.data_files
+        for source in sources
+    }
+    for name in LABEXTENSION_FILES:
+        assert f"{dest}/{name}" in installed

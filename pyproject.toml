@@ -77,7 +77,7 @@ ci = [
     "pytest-timeout",
     "jupyterlab<4.0.0",
     "pyright==1.1.414",
-    "mypy==1.15.0",
+    "mypy==2.4.1",
 ]
 # Dependencies used for developing new Dash components
 dev = [
@@ -102,8 +102,8 @@ testing = [
 # Used by the CeleryLongCallbackManager
 celery = [
     "redis>=3.5.3,<=8.1.0",
-    "kombu<5.7.0",
-    "celery[redis]>=5.1.2,<5.7.0",
+    "kombu<5.8.0",
+    "celery[redis]>=5.1.2,<5.8.0",
 ]
 # Used by the DiskcacheLongCallbackManager
 diskcache = [
@@ -152,9 +152,11 @@ version = { attr = "dash.version.__version__" }
 include = ["dash", "dash.*"]
 namespaces = false
 
-# Like `jupyter nbextension install/enable --sys-prefix` and the jupyterlab
-# extension directory.
+# Like `jupyter nbextension install/enable --sys-prefix`, plus the prebuilt
+# jupyterlab extension. Each folder of the `jupyter labextension build` output
+# needs its own entry.
 [tool.setuptools.data-files]
 "share/jupyter/nbextensions/dash" = ["dash/nbextension/main.js"]
 "etc/jupyter/nbconfig/notebook.d" = ["dash/nbextension/dash.json"]
-"share/jupyter/lab/extensions" = ["dash/labextension/dist/dash-jupyterlab.tgz"]
+"share/jupyter/labextensions/@plotly/dash-jupyterlab" = ["dash/labextension/*.json"]
+"share/jupyter/labextensions/@plotly/dash-jupyterlab/static" = ["dash/labextension/static/*"]

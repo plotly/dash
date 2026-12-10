@@ -16,18 +16,19 @@ import time
 import os
 import subprocess
 import threading
-import traceback
 from urllib.parse import urlparse
 
 try:
     from fastapi import FastAPI, Request, Response, Body
     from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+    from fastapi.routing import APIRoute
     from fastapi.staticfiles import StaticFiles
     from starlette.responses import Response as StarletteResponse
     from starlette.datastructures import Headers, MutableHeaders
     from starlette.exceptions import HTTPException
     from starlette.requests import HTTPConnection
-    from starlette.types import ASGIApp, Scope, Receive, Send
+    from starlette.routing import Match
+    from starlette.types import ASGIApp, Message, Scope, Receive, Send
     from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
     import uvicorn
 except ImportError as _err:
@@ -38,7 +39,8 @@ except ImportError as _err:
 import janus
 
 from dash.fingerprint import check_fingerprint
-from dash import _validate, get_app
+from dash import _validate
+from dash._get_app import app_context
 from dash._streaming import (
     STREAM_HEADERS,
     STREAM_MIMETYPE,
@@ -74,7 +76,7 @@ from .ws import (
     make_stream_frame_emitter,
     shutdown_ws_connection,
 )
-from ._utils import format_traceback_html
+from ._utils import call_after_request_hook, format_traceback_html
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from dash import Dash
@@ -150,6 +152,45 @@ def get_current_request() -> Request:
     return req
 
 
+def _index_handler(dash_app: Dash):
+    async def index(request: Request):
+        request_token = set_current_request(request)
+        app_token = app_context.set(dash_app)
+        try:
+            response = Response(content=dash_app.index(), media_type="text/html")
+        finally:
+            app_context.reset(app_token)
+            reset_current_request(request_token)
+        if request.method == "HEAD":
+            # Keep the representation's Content-Length without sending the body.
+            response.body = b""
+        return response
+
+    return index
+
+
+class _DashIndexFallback:
+    """Try Dash indexes after the host router has exhausted its explicit routes."""
+
+    def __init__(self, fallback: ASGIApp):
+        self.fallback = fallback
+        self.routes: list[APIRoute] = []
+
+    def add_route(self, route: APIRoute) -> None:
+        self.routes.append(route)
+        # Every path has the same catch-all suffix; prefer the longest app prefix.
+        self.routes.sort(key=lambda item: len(item.path), reverse=True)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        for route in self.routes:
+            match, child_scope = route.matches(scope)
+            if match == Match.FULL:
+                scope.update(child_scope)
+                await route.handle(scope, receive, send)
+                return
+        await self.fallback(scope, receive, send)
+
+
 _ENV_CONFIG = "_DASH_FASTAPI_CONFIG"
 
 
@@ -199,14 +240,14 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
         dash_app: Dash,
         dash_server: FastAPIDashServer,
         before_request_funcs: list,
-        after_request_func: Callable | None = None,
+        after_request_funcs: list,
         enable_timing: bool = False,
     ) -> None:
         self.app = app
         self.dash_app = dash_app
         self.dash_server = dash_server
         self.before_request_funcs = before_request_funcs
-        self.after_request_func = after_request_func
+        self.after_request_funcs = after_request_funcs
         self.enable_timing = enable_timing
         self._dev_tools_initialized = False
 
@@ -247,13 +288,50 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
                 return result
         return None
 
-    async def _run_after_hooks(self) -> None:
-        """Run after-request hook if configured."""
-        if self.after_request_func is not None:
-            if inspect.iscoroutinefunction(self.after_request_func):
-                await self.after_request_func()
-            else:
-                self.after_request_func()
+    async def _run_after_hooks(self, response: StarletteResponse) -> Any:
+        for func in reversed(self.after_request_funcs):
+            response = await call_after_request_hook(func, response)
+        return response
+
+    def _after_hooks_send(
+        self, request: Request, scope: Scope, receive: Receive, send: Send
+    ) -> Send:
+        """Wrap ``send`` so the after_request hooks see the response before its
+        headers go out, and can edit it or swap it for another one."""
+        if not self.after_request_funcs:
+            return send
+        hooks_ran = replaced = False
+
+        async def hooked_send(message: Message) -> None:
+            nonlocal hooks_ran, replaced
+            if replaced:
+                return
+            # Hooks run once: an error response sent after a hook raised
+            # goes out as is.
+            if message["type"] != "http.response.start" or hooks_ran:
+                await send(message)
+                return
+            hooks_ran = True
+            original = Response(status_code=message["status"])
+            original.raw_headers = list(message.get("headers", []))
+            token = set_current_request(request)
+            try:
+                response = await self._run_after_hooks(original)
+            finally:
+                reset_current_request(token)
+            if response is not original:
+                replaced = True
+                await _hook_response(response)(scope, receive, send)
+                return
+            await send(
+                {
+                    **message,
+                    "status": response.status_code,
+                    "headers": response.raw_headers,
+                }
+            )
+
+        return hooked_send
 
     def _finalize_timing(self, request: Request) -> dict | None:
         """Calculate final timing information and return headers to add."""
@@ -296,11 +374,6 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
         # Handle lifespan events (startup/shutdown)
 
         if scope["type"] == "lifespan":
-            try:
-                dash_app = get_app()
-                dash_app.backend._setup_catchall()
-            except Exception:  # pylint: disable=broad-exception-caught
-                traceback.print_exc()
             await self._initialize_dev_tools()
 
             async def _receive_with_shutdown():
@@ -329,6 +402,7 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
         is_dash_route = self._is_dash_route(scope)
         request = Request(scope, receive=receive)
         token = set_current_request(request)
+        hooked_send = self._after_hooks_send(request, scope, receive, send)
 
         try:
             body = None
@@ -339,26 +413,25 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
 
             denied = await self._run_before_hooks()
             if denied is not None:
-                await _hook_response(denied)(scope, receive, send)
+                await _hook_response(denied)(scope, receive, hooked_send)
                 return
 
             if not is_dash_route:
                 # User routes keep their own error handling.
                 reset_current_request(token)
                 token = None
-                await self.app(scope, receive, send)
+                await self.app(scope, receive, hooked_send)
                 return
 
             if body is not None:
                 # The body stream is consumed, replay it for handlers reading it.
                 receive = _replay_body(body, receive)
-            await self.app(scope, receive, send)
+            await self.app(scope, receive, hooked_send)
 
-            await self._run_after_hooks()
             self._finalize_timing(request)
 
         except Exception as e:  # pylint: disable=W0718
-            await self._handle_error(e, scope, receive, send)
+            await self._handle_error(e, scope, receive, hooked_send)
         finally:
             if token is not None:
                 reset_current_request(token)
@@ -408,7 +481,7 @@ class FastAPIDashServer(BaseDashServer[FastAPI]):
         self.request_adapter = FastAPIRequestAdapter
         self.response_adapter = FastAPIResponseAdapter
         self._before_request_funcs: List[Callable[[], Any]] = []
-        self._after_request_func: Callable[[], Any] | None = None
+        self._after_request_funcs: List[Callable[[], Any]] = []
         self._enable_timing = False
 
     def __call__(self, *args: Any, **kwargs: Any):
@@ -461,35 +534,27 @@ class FastAPIDashServer(BaseDashServer[FastAPI]):
         return wrapped
 
     def setup_index(self, dash_app: Dash):
-        async def index(_request: Request):
-            return Response(content=dash_app.index(), media_type="text/html")
-
         # pylint: disable=protected-access
-        dash_app._add_url("", index, methods=["GET"])
+        dash_app._add_url("", _index_handler(dash_app), methods=["GET"])
 
     def setup_catchall(self, dash_app: Dash):
-        """This is needed to ensure that all routes are handled by FastAPI
-        and passed through the middleware, which is necessary for features like authentication
-        and timing to work correctly on all routes. FastAPI will match this catch-all route
-        for any path that isn't matched by a more specific route, allowing the middleware to
-        process the request and then return the appropriate response (e.g., 404 if no Dash route matches).
-        """
+        router = self.server.router
+        fallback = router.default
+        if not isinstance(fallback, _DashIndexFallback):
+            fallback = _DashIndexFallback(fallback)
+            router.default = fallback
 
-    def _setup_catchall(self):
-        try:
-            dash_app = get_app()
-
-            async def catchall(request: Request):
-                token = set_current_request(request)
-                try:
-                    return Response(content=dash_app.index(), media_type="text/html")
-                finally:
-                    reset_current_request(token)
-
-            # pylint: disable=protected-access
-            self.add_url_rule("{path:path}", catchall, methods=["GET"])
-        except Exception:  # pylint: disable=broad-exception-caught
-            traceback.print_exc()
+        # Dispatch through FastAPI to preserve host dependencies and their overrides.
+        fallback.add_route(
+            router.route_class(
+                dash_app.config.routes_pathname_prefix + "{path:path}",
+                _index_handler(dash_app),
+                methods=["GET", "HEAD"],
+                dependencies=router.dependencies,
+                dependency_overrides_provider=router.dependency_overrides_provider,
+                include_in_schema=False,
+            )
+        )
 
     def add_url_rule(
         self,
@@ -517,7 +582,8 @@ class FastAPIDashServer(BaseDashServer[FastAPI]):
             self._before_request_funcs.append(func)
 
     def after_request(self, func: Callable[[], Any] | None):
-        self._after_request_func = func
+        if func is not None:
+            self._after_request_funcs.append(func)
 
     def has_request_context(self) -> bool:
         try:
@@ -843,7 +909,7 @@ class FastAPIDashServer(BaseDashServer[FastAPI]):
             dash_app=dash_app,
             dash_server=self,
             before_request_funcs=self._before_request_funcs,
-            after_request_func=self._after_request_func,
+            after_request_funcs=self._after_request_funcs,
             enable_timing=self._enable_timing,
         )
 
