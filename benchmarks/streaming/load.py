@@ -97,13 +97,19 @@ def run_point(setup, browsers, args):
         "error_rate": round(error_rate, 4),
         **resources,
     }
-    point["saturated"] = bool(
-        error_rate > 0.01
-        or (point["latency_p95_ms"] or math.inf) > args.max_p95
-        # Browsers that never loaded took their load away from the point.
-        or counts["failed_browsers"]
-    )
+    point["saturated"] = saturated(point, args.max_p95)
     return point
+
+
+def saturated(point, max_p95):
+    return bool(
+        point["error_rate"] > 0.01
+        or (point["latency_p95_ms"] or math.inf) > max_p95
+        # Frames can keep flowing to open streams while new ones wait.
+        or (point.get("first_frame_p95_ms") or math.inf) > max_p95
+        # Browsers that never loaded took their load away from the point.
+        or point["failed_browsers"]
+    )
 
 
 def _entry_fields(_setup):

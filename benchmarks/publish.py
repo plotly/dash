@@ -36,6 +36,9 @@ HISTORY_LIMIT = 200
 # Interactive feel: a p95 frame delivery or callback round trip under this
 # counts as "served".
 CAPACITY_P95_MS = 250
+# A stream is interactive only if it starts fast too: with one worker, frames
+# keep flowing to open streams while new ones queue for seconds.
+STREAM_METRICS = ("latency_p95_ms", "first_frame_p95_ms")
 
 BACKEND_HUE = {"flask": 1, "fastapi": 2, "quart": 3}
 WORKER_DASH = {1: "solid", 4: "dash"}
@@ -76,7 +79,7 @@ def _append(history, entry, key):
 # --- streaming --------------------------------------------------------------
 
 
-def capacity(setup, metric="latency_p95_ms"):
+def capacity(setup, metrics=STREAM_METRICS):
     """Highest measured browser count the setup served interactively, and
     whether the real limit is higher (the sweep ended, or the clients ran out
     of CPU, before the server fell behind). A point where browsers never
@@ -88,7 +91,7 @@ def capacity(setup, metric="latency_p95_ms"):
         if (
             p["error_rate"] > 0.01
             or p.get("failed_browsers")
-            or (p[metric] or 1e9) > CAPACITY_P95_MS
+            or any((p.get(m) or 1e9) > CAPACITY_P95_MS for m in metrics)
         ):
             return best, False
         best = p["browsers"]
@@ -125,7 +128,7 @@ def streaming_charts(run):
             "id": "streaming-capacity",
             "title": "Streaming callbacks: browsers served per server setup",
             "subtitle": (
-                f"Most concurrent browsers with p95 frame latency under {CAPACITY_P95_MS} ms"
+                f"Most concurrent browsers with p95 first-frame and frame latency under {CAPACITY_P95_MS} ms"
                 f" and under 1% errors; {load}. A + means the sweep stopped before the"
                 " server did."
             ),
@@ -241,7 +244,9 @@ def callbacks_charts(run):
     params, where = run["params"], _where(run["meta"])
     load = _callback_load(params)
     setups = run["setups"]
-    caps = sorted(((s, *capacity(s, "rtt_p95_ms")) for s in setups), key=lambda c: c[1])
+    caps = sorted(
+        ((s, *capacity(s, ("rtt_p95_ms",))) for s in setups), key=lambda c: c[1]
+    )
     cpu = []
     for s in setups:
         point = next(
@@ -894,7 +899,7 @@ def readme_table(streaming, callbacks):
     for s in (callbacks or {}).get("setups", []):
         key = _server(s)
         labels.setdefault(key, s["label"].rsplit(", ", 1)[0])
-        cap, capped = capacity(s, "rtt_p95_ms")
+        cap, capped = capacity(s, ("rtt_p95_ms",))
         cells[key, s["transport"]] = f"{cap:,}{'+' if capped else ''}"
     for s in (streaming or {}).get("setups", []):
         key = _server(s)
@@ -1126,8 +1131,8 @@ def main(argv=None):
 
     changes = []
     for name, path, metric in (
-        ("streaming", args.streaming, "latency_p95_ms"),
-        ("callbacks", args.callbacks, "rtt_p95_ms"),
+        ("streaming", args.streaming, STREAM_METRICS),
+        ("callbacks", args.callbacks, ("rtt_p95_ms",)),
     ):
         run = _read(path)
         if not run:

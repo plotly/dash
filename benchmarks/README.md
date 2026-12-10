@@ -61,8 +61,9 @@ harness can detect "fully hydrated". Then regenerate `baseline.json`.
 How many browsers a server setup can stream to. Each setup (Flask on
 gunicorn, FastAPI and Quart on uvicorn, 1 or 4 workers) serves
 `streaming/load_app.py`, and simulated browsers (`streaming/client.py`) stream
-from it while the count climbs until p95 frame latency passes 1 s or errors
-pass 1%.
+from it while the count climbs until p95 frame latency or p95 time to the
+first frame passes 1 s, or errors pass 1%. Both count: with one worker,
+frames keep flowing to open streams while new ones wait seconds to start.
 
 ```bash
 ulimit -n 65536
@@ -137,9 +138,10 @@ close enough) and reports come back over SSH. Steps stop climbing at 1%
 errors or a p95 over `--max-p95` ms (whole streams excluded: they take
 frames x interval by design). An agent whose machine passed 85% CPU is
 reported as `AGENT-BOUND`: give it fewer users or a bigger machine, its
-numbers describe the browsers, not the server. Measured locally at 1 s think
-time, a user costs about 0.05 core and up to 170 MB (RSS, an overcount);
-start at about 30 users per 4 vCPU / 8 GB machine and watch the flag.
+numbers describe the browsers, not the server. Measured on AWS at 1 s think
+time with all three scenarios, a user costs about 50 MB and 1/40 of a vCPU at
+the flag, but page loads slow down from about 65% CPU: plan on 25 users per
+vCPU and 2 GB per vCPU (a 16 vCPU / 32 GB machine runs about 400 users).
 
 Reports from any number of agents merge exactly (`swarm/aggregate.py`):
 

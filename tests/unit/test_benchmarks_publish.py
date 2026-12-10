@@ -76,6 +76,13 @@ def test_capacity_stops_at_first_slow_or_failing_point():
     ) == (100, False)
 
 
+def test_capacity_stops_where_new_streams_queue():
+    # Frames still flow to open streams, but new ones wait seconds to start.
+    queued = {**_point(1000, 90), "first_frame_p95_ms": 3800.0}
+    setup = _setup("a", [_point(500, 40), queued, _point(2000, 90)])
+    assert publish.capacity(setup) == (500, False)
+
+
 def test_capacity_marks_sweeps_that_never_saturated():
     assert publish.capacity(_setup("a", [_point(100, 10), _point(500, 20)])) == (
         500,
@@ -482,12 +489,12 @@ def test_serialization_section_compares_each_case_to_the_figure_alone(tmp_path):
 def test_load_change_is_a_capacity_step():
     old = _run([_setup("a", [_point(100, 10), _point(500, 400)])])
     same = _run([_setup("a", [_point(100, 50), _point(500, 900)])])
-    assert publish.load_changes("streaming", old, same, "latency_p95_ms") == []
+    assert publish.load_changes("streaming", old, same, publish.STREAM_METRICS) == []
     better = _run([_setup("a", [_point(100, 10), _point(500, 20)])])
-    assert publish.load_changes("streaming", old, better, "latency_p95_ms") == [
+    assert publish.load_changes("streaming", old, better, publish.STREAM_METRICS) == [
         "streaming a: 100 -> 500+ browsers"
     ]
-    assert publish.load_changes("streaming", None, old, "latency_p95_ms") == [
+    assert publish.load_changes("streaming", None, old, publish.STREAM_METRICS) == [
         "streaming: first published run"
     ]
 

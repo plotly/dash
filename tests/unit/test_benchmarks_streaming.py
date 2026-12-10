@@ -89,3 +89,26 @@ async def _two_clicks():
     assert second[0][0] and second[0][0] == second[1][0]
     assert first[0][0] != second[0][0]
     assert first[1][2] == 0 and second[1][2] == 0
+
+
+@pytest.mark.parametrize(
+    "change, expected",
+    [
+        ({}, False),
+        ({"latency_p95_ms": 1200.0}, True),
+        # New streams queue while open ones keep their frame rate.
+        ({"first_frame_p95_ms": 24000.0}, True),
+        ({"first_frame_p95_ms": None}, True),
+        ({"error_rate": 0.02}, True),
+        ({"failed_browsers": 2}, True),
+    ],
+)
+def test_saturated(change, expected):
+    point = {
+        "latency_p95_ms": 90.0,
+        "first_frame_p95_ms": 250.0,
+        "error_rate": 0.0,
+        "failed_browsers": 0,
+        **change,
+    }
+    assert load.saturated(point, 1000.0) is expected
