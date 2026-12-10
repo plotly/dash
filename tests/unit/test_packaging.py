@@ -1,11 +1,10 @@
 import os
-import runpy
 import shutil
 from pathlib import Path
-from unittest import mock
 
-import setuptools
 from setuptools._distutils.filelist import FileList
+from setuptools.config.pyprojecttoml import apply_configuration
+from setuptools.dist import Distribution
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -15,10 +14,9 @@ def test_only_dash_is_packaged(monkeypatch):
     # harness) shadows a directory of the same name in every project that
     # installs dash.
     monkeypatch.chdir(ROOT)
-    with mock.patch.object(setuptools, "setup") as setup:
-        runpy.run_path(str(ROOT / "setup.py"))
+    dist = apply_configuration(Distribution(), ROOT / "pyproject.toml")
 
-    packages = setup.call_args.kwargs["packages"]
+    packages = dist.packages
     assert "dash" in packages
     assert "dash.testing" in packages
     assert [p for p in packages if p != "dash" and not p.startswith("dash.")] == []
@@ -33,10 +31,9 @@ LABEXTENSION_FILES = [
 
 
 def _labextension_tree(root):
-    for name in ["setup.py", "MANIFEST.in", "README.md", "dash/version.py"]:
+    for name in ["pyproject.toml", "MANIFEST.in", "README.md", "dash/version.py"]:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, root / name)
-    shutil.copytree(ROOT / "requirements", root / "requirements")
     for name in LABEXTENSION_FILES:
         path = root / "dash" / "labextension" / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -61,13 +58,12 @@ def test_sdist_includes_prebuilt_labextension(tmp_path, monkeypatch):
 def test_labextension_installed_as_prebuilt(tmp_path, monkeypatch):
     _labextension_tree(tmp_path)
     monkeypatch.chdir(tmp_path)
-    with mock.patch.object(setuptools, "setup") as setup:
-        runpy.run_path(str(tmp_path / "setup.py"))
+    dist = apply_configuration(Distribution(), tmp_path / "pyproject.toml")
 
     dest = "share/jupyter/labextensions/@plotly/dash-jupyterlab"
     installed = {
         os.path.join(target, os.path.basename(source)).replace(os.sep, "/")
-        for target, sources in setup.call_args.kwargs["data_files"]
+        for target, sources in dist.data_files
         for source in sources
     }
     for name in LABEXTENSION_FILES:
