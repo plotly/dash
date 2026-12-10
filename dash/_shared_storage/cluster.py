@@ -110,6 +110,7 @@ class _ClusterCoordinator(_Coordinator):  # pylint: disable=too-many-instance-at
 
     def __init__(  # pylint: disable=too-many-arguments
         self,
+        *,
         host: str,
         port: int,
         secret: bytes,
@@ -237,7 +238,11 @@ class _ClusterCoordinator(_Coordinator):  # pylint: disable=too-many-instance-at
         if state.role == OWNER:
             # A lapsed lease the lock has not stepped down from yet: serving
             # would start an empty store under the same term.
-            if self._cluster is None or not self._cluster.is_owner(state.term):
+            if (
+                self._cluster is None
+                or state.term is None
+                or not self._cluster.is_owner(state.term)
+            ):
                 return False
             return self._serve_or_resign(state.term)
         if state.role == FOLLOWER and state.owner_addr is not None:
@@ -352,7 +357,7 @@ class _ClusterCoordinator(_Coordinator):  # pylint: disable=too-many-instance-at
                 # Serve at once: followers start connecting as soon as they
                 # see this replica as owner. Never serve a lapsed lease, a
                 # step down follows.
-                if cluster.is_owner(state.term):
+                if state.term is not None and cluster.is_owner(state.term):
                     self._serve_or_resign(state.term)
             elif self._role == "owner" or (
                 self._role == "client" and state.term != self._token
@@ -437,6 +442,7 @@ class ClusterSharedStorage(LocalSharedStorage):
         host: Optional[str] = None,
         port: int = DEFAULT_PORT,
         secret: Optional[str] = None,
+        *,
         peers: Optional[Callable[[], List[Addr]]] = None,
         buffer_size: int = DEFAULT_BUFFER,
         mode: str = "memory",

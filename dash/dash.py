@@ -1076,8 +1076,9 @@ class Dash(ObsoleteChecker):
         )
         self._shared_storage_instance = self._shared_storage_starting = None
         for storage in {id(s): s for s in found}.values():
-            if hasattr(storage, "after_fork") and not isinstance(storage, type):
-                storage.after_fork()
+            after_fork = getattr(storage, "after_fork", None)
+            if after_fork is not None and not isinstance(storage, type):
+                after_fork()
 
     def _boot_shared_storage(self) -> None:
         def run():

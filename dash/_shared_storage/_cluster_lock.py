@@ -366,7 +366,7 @@ class ClusterLock:  # pylint: disable=too-many-instance-attributes
         state = self._state
         if state.role == OWNER and not self._leased():
             state = LockState(ELECTING)
-        view = {"id": self.id, "role": state.role, "term": state.term}
+        view: Dict[str, Any] = {"id": self.id, "role": state.role, "term": state.term}
         if state.role == ELECTING and self._majority is not None:
             view["ballot"] = list(self._ballot)
         if state.role == ELECTING and self._resigned():
@@ -566,14 +566,15 @@ class ClusterLock:  # pylint: disable=too-many-instance-attributes
         if candidate != self._ballot[0]:
             self._ballot = (candidate, self._ballot[1] + 1)
             self._ballot_since = now
-        backers = {}
+        backers: Dict[str, Tuple[int, float]] = {}
         for view_id, (_, view) in views.items():
             ballot = view.get("ballot")
             if view["role"] != ELECTING or not ballot or ballot[0] != self.id:
                 continue
             seen = self._backers.get(view_id)
-            same = seen is not None and seen[0] == ballot[1]
-            backers[view_id] = seen if same else (ballot[1], now)
+            if seen is None or seen[0] != ballot[1]:
+                seen = (ballot[1], now)
+            backers[view_id] = seen
         self._backers = backers
 
     def _may_claim(self, started: float) -> bool:

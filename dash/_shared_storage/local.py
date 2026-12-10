@@ -214,8 +214,8 @@ class _Coordinator:
         self._role: Optional[str] = None
         self._engine: Optional[StoreEngine] = None
         self._server: Optional[OwnerServer] = None
-        self._family = None
-        self._address = None
+        self._family: Optional[int] = None
+        self._address: Any = None
         self._token: Optional[str] = None
         self._sock_id: Optional[Tuple[int, int, int]] = None
 
