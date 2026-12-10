@@ -137,9 +137,8 @@ def _build_deep(params):
 
 
 scenario(
-    # Depth is capped at 120: Dash layouts deeper than ~250 nested components
-    # fail to serialize (the JSON encoder's recursion limit), so this stays
-    # well under that while still stressing per-depth hydration.
+    # Depth is capped at 120: with orjson, layouts deeper than 126 nested
+    # components fail to serialize (#4250).
     name="deep_nesting",
     description="Hydrate a single 120-deep component chain",
     params={"depth": 120},
