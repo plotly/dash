@@ -23,7 +23,6 @@ import hmac
 import logging
 import os
 import socket
-import ssl
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -83,7 +82,7 @@ def _load_tls(
         raise SharedStorageError("cluster TLS needs both tls_cert and tls_key")
     try:
         return tls_contexts(cert, key, ca)
-    except (OSError, ssl.SSLError) as err:
+    except OSError as err:
         raise SharedStorageError(f"cannot load the cluster TLS files: {err}") from err
 
 
@@ -476,16 +475,16 @@ class ClusterSharedStorage(LocalSharedStorage):
             name: str = host or ""
             peers = lambda: resolve_peers(name, port)  # noqa: E731
         self._forked_in = os.getpid()
-        self._cluster_args: Dict[str, Any] = dict(
-            host=host or "peers",
-            port=port,
-            secret=_derive_secret(secret),
-            peers=peers,
-            probe_interval=probe_interval,
-            settle_timeout=settle_timeout,
-            tls=tls,
-            replicas=replicas,
-        )
+        self._cluster_args: Dict[str, Any] = {
+            "host": host or "peers",
+            "port": port,
+            "secret": _derive_secret(secret),
+            "peers": peers,
+            "probe_interval": probe_interval,
+            "settle_timeout": settle_timeout,
+            "tls": tls,
+            "replicas": replicas,
+        }
         super().__init__(
             namespace=f"cluster-{host}-{port}",
             buffer_size=buffer_size,

@@ -57,6 +57,13 @@ def _recv_exactly(sock: socket.socket, n: int) -> Optional[bytes]:
     return b"".join(chunks)
 
 
+def _shutdown(sock: socket.socket) -> None:
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
 class _Expiry:
     """Shuts ``sock`` down after the handshake timeout unless stopped first."""
 
@@ -73,10 +80,16 @@ class _Expiry:
             if self._done:
                 return
             self._done = True
-        try:
-            self._sock.shutdown(socket.SHUT_RDWR)
-        except OSError:
-            pass
+        _shutdown(self._sock)
+
+    def watch(self, sock: socket.socket) -> None:
+        """Shut ``sock`` down instead: wrapping a socket in TLS detaches it,
+        leaving nothing to shut down."""
+        with self._lock:
+            self._sock = sock
+            expired = self._done
+        if expired:
+            _shutdown(sock)
 
     def stop(self) -> bool:
         """Whether it was stopped in time (the socket was not shut down)."""
@@ -182,7 +195,11 @@ class OwnerServer:
         try:
             conn.settimeout(_HANDSHAKE_TIMEOUT)
             if self._ssl is not None:
-                conn = self._ssl.wrap_socket(conn, server_side=True)
+                conn = self._ssl.wrap_socket(
+                    conn, server_side=True, do_handshake_on_connect=False
+                )
+                expiry.watch(conn)
+                conn.do_handshake()
             if recv_frame(conn, _MAX_TOKEN_FRAME) == self._token and expiry.stop():
                 conn.settimeout(None)
                 return conn

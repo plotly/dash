@@ -884,14 +884,105 @@ def test_a_forked_child_exiting_never_flushes_the_parents_store(tmp_path):
     assert out.stdout.strip() == "after-fork", out.stdout + out.stderr
 
 
-def _owner_server(monkeypatch, timeout=0.3):
+def _owner_server(monkeypatch, timeout=0.3, ssl_context=None):
     from dash._shared_storage import _transport
     from dash._shared_storage._engine import StoreEngine
 
     monkeypatch.setattr(_transport, "_HANDSHAKE_TIMEOUT", timeout)
     sock = socket.create_server(("127.0.0.1", 0))
-    server = _transport.OwnerServer(StoreEngine(16), sock, "tok")
+    server = _transport.OwnerServer(
+        StoreEngine(16), sock, "tok", ssl_context=ssl_context
+    )
     return server, sock.getsockname()
+
+
+def test_owner_drops_a_dripped_token_after_the_tls_handshake(monkeypatch, make_cert):
+    # Wrapping in TLS detaches the socket the handshake timer would shut down.
+    from dash._shared_storage._cluster_lock import tls_contexts
+
+    tls = tls_contexts(*make_cert())
+    server, addr = _owner_server(monkeypatch, ssl_context=tls.server)
+    server.start()
+    try:
+        with tls.client.wrap_socket(socket.create_connection(addr, timeout=3)) as drip:
+            drip.sendall(struct.pack("!I", 200))
+            started = time.monotonic()
+            with pytest.raises(OSError):
+                while time.monotonic() - started < 3:
+                    drip.sendall(b"x")
+                    time.sleep(0.1)
+            assert time.monotonic() - started < 1.5
+    finally:
+        server.close()
+
+
+def test_async_connect_never_waits_on_the_lock_on_the_loop(pods):
+    # An election holds the coordinator lock for up to settle_timeout.
+    a, b = pods.add_pod(), pods.add_pod()
+    owner = pods.worker(a)
+    owner.start()
+    owner.set("k", 1)
+    store = pods.worker(b)
+    store.start()
+    coord = store._coord  # pylint: disable=protected-access
+    release = threading.Event()
+
+    def elect():
+        with coord._lock:  # pylint: disable=protected-access
+            release.wait(5)
+
+    holder = threading.Thread(target=elect)
+    holder.start()
+
+    async def main():
+        ticks = []
+
+        async def tick():
+            while not release.is_set():
+                ticks.append(time.monotonic())
+                await asyncio.sleep(0.05)
+
+        ticker = asyncio.ensure_future(tick())
+        await asyncio.sleep(0.1)
+        connect = asyncio.ensure_future(coord.aconnect())
+        await asyncio.sleep(1.0)
+        release.set()
+        streams, _ = await connect
+        streams[1].close()
+        await ticker
+        return max(b - a for a, b in zip(ticks, ticks[1:]))
+
+    try:
+        assert asyncio.run(main()) < 0.5
+    finally:
+        release.set()
+        holder.join()
+
+
+def test_async_calls_run_a_pending_election_off_the_loop(pods):
+    # The lease can lapse between any check and is_owner(), which then elects.
+    a, b = pods.add_pod(), pods.add_pod()
+    owner = pods.worker(a)
+    owner.start()
+    owner.set("k", 1)
+    store = pods.worker(b)
+    store.start()
+    coord = store._coord  # pylint: disable=protected-access
+    is_owner = coord.is_owner
+    loop_threads = []
+
+    def watched():
+        loop_threads.append(threading.current_thread() is threading.main_thread())
+        return is_owner()
+
+    coord.is_owner = watched
+    coord.owner_now = lambda: None
+
+    async def main():
+        return await store.aget("k")
+
+    assert asyncio.run(main()) == 1
+    assert loop_threads and not any(loop_threads)
 
 
 def _closed_by_peer(conn):

@@ -242,6 +242,13 @@ class _Coordinator:
         callers run it in the executor then."""
         return self._role is None
 
+    def owner_now(self) -> Optional[bool]:
+        """is_owner() if it can answer without the lock or an election, so
+        safe on an event loop; None otherwise."""
+        if self.needs_election():
+            return None
+        return self._role == "owner"
+
     def _new_engine(self) -> StoreEngine:
         engine = StoreEngine(self._buffer_size)
         if self._mode != "memory":
@@ -299,6 +306,18 @@ class _Coordinator:
             self.ensure()
             return self._family, self._address, self._token
 
+    def _target_now(self):
+        if not self._lock.acquire(  # pylint: disable=consider-using-with
+            blocking=False
+        ):
+            return None
+        try:
+            if self._role is None:
+                return None
+            return self._family, self._address, self._token
+        finally:
+            self._lock.release()
+
     def connect(self) -> Tuple[socket.socket, str]:
         """A connection to the current owner, and the owner's token: the owner
         it belongs to, which may differ from the caller's last one."""
@@ -310,8 +329,14 @@ class _Coordinator:
         )
 
     async def aconnect(self):
-        """Async :meth:`connect`. Call after an election, never during one."""
-        family, address, token = self._target()
+        """Async :meth:`connect`. Another thread can hold the lock for a whole
+        election, so wait for it in the executor, never on the loop."""
+        target = self._target_now()
+        if target is None:
+            target = await asyncio.get_running_loop().run_in_executor(
+                None, self._target
+            )
+        family, address, token = target
         streams = await aconnect_to_owner(
             family, address, token, ssl_context=self.client_ssl
         )
@@ -338,10 +363,11 @@ class _Coordinator:
     def _unlink_own_files(self) -> None:
         # Clients see the owner go before the final flush is done, and one may
         # have taken over by now: leave its socket and advertisement alone.
-        with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
-            with open(self._addr_path, "rb") as f:
-                if json.loads(f.read().decode("utf-8"))["token"] == self._token:
-                    os.unlink(self._addr_path)
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError), open(
+            self._addr_path, "rb"
+        ) as f:
+            if json.loads(f.read().decode("utf-8"))["token"] == self._token:
+                os.unlink(self._addr_path)
         if self._sock_id is not None and _file_id(self._sock_path) == self._sock_id:
             with contextlib.suppress(OSError):
                 os.unlink(self._sock_path)
@@ -500,8 +526,7 @@ class _LocalSubscription(Subscription):
         """One long-poll cycle without leaving the event loop: the owner engine's
         ``apoll`` (owner role) or an asyncio-streams connection to the owner
         (client role) -- no executor thread per subscription either way."""
-        await _aelect(self._coord)
-        is_owner = self._coord.is_owner()
+        is_owner = await _ais_owner(self._coord)
         self._check_owner()
         if is_owner:
             engine = self._coord.engine
@@ -520,7 +545,6 @@ class _LocalSubscription(Subscription):
             if aconn is None:
                 prev_token = self._token
                 try:
-                    await _aelect(self._coord)
                     aconn, token = await self._coord.aconnect()
                     if token != self._token:
                         with contextlib.suppress(Exception):
@@ -570,11 +594,13 @@ class _LocalSubscription(Subscription):
             self.close()
 
 
-async def _aelect(coord: _Coordinator) -> None:
-    """Run an election that may block (a cluster waits on its peers) in the
-    executor, so it never stalls the event loop."""
-    if coord.needs_election():
-        await asyncio.get_running_loop().run_in_executor(None, coord.is_owner)
+async def _ais_owner(coord: _Coordinator) -> bool:
+    """is_owner() without stalling the event loop: an election (a cluster
+    waits on its peers) or the coordinator lock is waited on in the executor."""
+    owner = coord.owner_now()
+    if owner is None:
+        owner = await asyncio.get_running_loop().run_in_executor(None, coord.is_owner)
+    return owner
 
 
 async def _aowner_lost(coord: _Coordinator) -> None:
@@ -604,7 +630,6 @@ class _AsyncConn:
                     self._streams[1].close()
                 self._streams = None
             if self._streams is None:
-                await _aelect(self._coord)
                 self._streams, self._token = await self._coord.aconnect()
             reader, writer = self._streams
             try:
@@ -790,8 +815,7 @@ class LocalSharedStorage(BaseSharedStorage):
         attempt = 0
         while True:
             try:
-                await _aelect(self._coord)
-                if self._coord.is_owner():
+                if await _ais_owner(self._coord):
                     return self._local(req)
                 return await self._aconn().call(req)
             except (OSError, EOFError, ConnectionError, asyncio.TimeoutError) as err:
