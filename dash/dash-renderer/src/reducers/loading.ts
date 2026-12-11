@@ -1,4 +1,4 @@
-import {assocPath, includes, pathOr} from 'ramda';
+import {includes} from 'ramda';
 
 import {LoadingPayload} from '../actions/loading';
 
@@ -15,29 +15,31 @@ export default function loading(
     state: LoadingState = {},
     action: LoadingAction
 ) {
+    if (!action.payload?.length) {
+        return state;
+    }
     switch (action.type) {
-        case 'LOADED':
-            return action.payload.reduce((acc, load) => {
-                const loadPath = [JSON.stringify(load.path)];
-                const prev = pathOr<any>([], loadPath, acc);
-                return assocPath(
-                    loadPath,
-                    prev.filter(
-                        (loading: any) => loading.property !== load.property
-                    ),
-                    acc
+        case 'LOADED': {
+            const next = {...state};
+            action.payload.forEach(load => {
+                const key = JSON.stringify(load.path);
+                next[key] = (next[key] || []).filter(
+                    (loading: any) => loading.property !== load.property
                 );
-            }, state);
-        case 'LOADING':
-            return action.payload.reduce((acc, load) => {
-                const loadPath = [JSON.stringify(load.path)];
-                const prev = pathOr<any>([], loadPath, acc);
+            });
+            return next;
+        }
+        case 'LOADING': {
+            const next = {...state};
+            action.payload.forEach(load => {
+                const key = JSON.stringify(load.path);
+                const prev: any[] = next[key] || [];
                 if (!includes(load, prev)) {
-                    // duplicate outputs
-                    prev.push(load);
+                    next[key] = [...prev, load];
                 }
-                return assocPath(loadPath, prev, acc);
-            }, state);
+            });
+            return next;
+        }
         default:
             return state;
     }

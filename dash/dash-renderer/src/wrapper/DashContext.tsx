@@ -81,15 +81,15 @@ export function DashContextProvider(props: DashContextProviderProps) {
         (options?: LoadingOptions) => {
             const {filterFunc, extraPath, rawPath} = options || {};
             return useSelector((state: any) => {
-                let loadingPath = [stringPath];
+                let loadingKey = stringPath;
                 if (extraPath) {
-                    loadingPath = [
-                        JSON.stringify(concat(componentPath, extraPath))
-                    ];
+                    loadingKey = JSON.stringify(
+                        concat(componentPath, extraPath)
+                    );
                 } else if (rawPath) {
-                    loadingPath = [JSON.stringify(rawPath)];
+                    loadingKey = JSON.stringify(rawPath);
                 }
-                const load = pathOr([], loadingPath, state.loading);
+                const load: any[] = state.loading[loadingKey] || [];
                 if (filterFunc) {
                     return load.filter(filterFunc).length > 0;
                 }
