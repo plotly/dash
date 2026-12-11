@@ -89,3 +89,25 @@ describe('selectDashProps with dashChildrenUpdate', () => {
         expect(renderType).to.equal('callback');
     });
 });
+
+describe('selectDashProps cache', () => {
+    const path = ['props', 'children', 0];
+    const layout = {props: {children: [leaf]}};
+
+    it('keeps its selection while layout and layoutHashes are unchanged', () => {
+        const select = selectDashProps(path);
+        const layoutHashes = {'props,children,0': {hash: 1}};
+        const first = select({layout, layoutHashes, callbacks: {}});
+        expect(select({layout, layoutHashes, callbacks: {}})).to.equal(first);
+    });
+
+    it('recomputes when layoutHashes changes', () => {
+        const select = selectDashProps(path);
+        select({layout, layoutHashes: {'props,children,0': {hash: 1}}});
+        const [, , hash] = select({
+            layout,
+            layoutHashes: {'props,children,0': {hash: 2}}
+        });
+        expect(hash).to.equal(2);
+    });
+});

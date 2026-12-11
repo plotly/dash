@@ -3,6 +3,7 @@ import React, {useState, useEffect} from 'react';
 import {Provider} from 'react-redux';
 
 import Store from './store';
+import {coalescedStore} from './utils/coalescedStore';
 import AppContainer from './AppContainer.react';
 import getConfigFromDOM from './config';
 import {
@@ -21,6 +22,7 @@ const AppProvider = ({
     }
 }: any) => {
     const [{store}] = useState(() => new Store());
+    const [reactStore] = useState(() => coalescedStore(store));
 
     // Register the WebSocket observer whenever the backend exposes websocket
     // infrastructure. initializeWebSocket only opens the socket eagerly when
@@ -50,7 +52,7 @@ const AppProvider = ({
     }, [store]);
 
     return (
-        <Provider store={store}>
+        <Provider store={reactStore}>
             <AppContainer hooks={hooks} />
         </Provider>
     );

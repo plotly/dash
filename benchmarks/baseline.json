@@ -32,21 +32,21 @@
   "patch_append_toplevel": {
     "append_ms": {
       "n": 14,
-      "min": 54.7,
-      "median": 98.2,
-      "p90": 165.8,
-      "max": 172.6,
-      "growth": 2.39
+      "min": 36.5,
+      "median": 50.3,
+      "p90": 78.3,
+      "max": 81.4,
+      "growth": 1.61
     }
   },
   "patch_append_nested": {
     "append_ms": {
       "n": 14,
-      "min": 57.6,
-      "median": 100.4,
-      "p90": 127.2,
-      "max": 129.7,
-      "growth": 1.99
+      "min": 39.0,
+      "median": 59.5,
+      "p90": 81.9,
+      "max": 91.5,
+      "growth": 1.81
     }
   },
   "full_children_replace": {
@@ -72,41 +72,41 @@
   "patch_scalar_update_large": {
     "update_ms": {
       "n": 12,
-      "min": 116.8,
-      "median": 133.6,
-      "p90": 144.7,
-      "max": 150.1,
-      "growth": 1.1
+      "min": 54.3,
+      "median": 66.9,
+      "p90": 74.1,
+      "max": 77.0,
+      "growth": 0.86
     }
   },
   "callback_fanout": {
     "fanout_ms": {
       "n": 12,
-      "min": 69.3,
-      "median": 78.1,
-      "p90": 88.3,
-      "max": 110.2,
-      "growth": 0.87
+      "min": 65.2,
+      "median": 74.2,
+      "p90": 80.4,
+      "max": 81.9,
+      "growth": 0.95
     }
   },
   "callback_fanout_children_update": {
     "fanout_ms": {
       "n": 12,
-      "min": 146.1,
-      "median": 158.7,
-      "p90": 164.8,
-      "max": 174.4,
-      "growth": 0.94
+      "min": 93.7,
+      "median": 102.6,
+      "p90": 109.1,
+      "max": 114.4,
+      "growth": 0.95
     }
   },
   "wildcard_all_resolve": {
     "wildcard_ms": {
       "n": 12,
-      "min": 284.8,
-      "median": 296.9,
-      "p90": 313.4,
-      "max": 318.0,
-      "growth": 0.95
+      "min": 113.1,
+      "median": 124.0,
+      "p90": 135.3,
+      "max": 139.4,
+      "growth": 0.88
     },
     "graph_ms": {
       "n": 12,

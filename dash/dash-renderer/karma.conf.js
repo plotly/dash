@@ -13,6 +13,9 @@ module.exports = config => {
         },
         files: [
             'node_modules/regenerator-runtime/runtime.js',
+            'node_modules/react/umd/react.development.js',
+            'node_modules/react-dom/umd/react-dom.development.js',
+            'node_modules/prop-types/prop-types.js',
             'tests/**/*.{js,ts}'
         ],
         reporters: ["progress"],

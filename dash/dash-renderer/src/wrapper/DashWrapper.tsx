@@ -106,7 +106,10 @@ function DashWrapper({
 
     // Select component and it's props, along with render hash, changed props and the reason for render
     const [component, componentProps, h, changedProps, renderType] =
-        useSelector(selectDashProps(componentPath), selectDashPropsEqualityFn);
+        useSelector(
+            useMemo(() => selectDashProps(componentPath), [componentPath]),
+            selectDashPropsEqualityFn
+        );
 
     renderComponent = component;
     renderComponentProps = componentProps;
@@ -211,7 +214,7 @@ function DashWrapper({
                 return renderComponent;
             }
             return (
-                <DashWrapper
+                <MemoizedDashWrapper
                     key={
                         container?.props?.id
                             ? stringifyId(container.props.id)
@@ -589,4 +592,22 @@ function DashWrapper({
     );
 }
 
-export default DashWrapper;
+// Children get a new componentPath array on every parent render, so compare
+// it by value. Everything else a parent passes is stable for an unchanged child.
+const sameWrapperProps = (prev: any, next: any) => {
+    const prevKeys = Object.keys(prev);
+    if (prevKeys.length !== Object.keys(next).length) {
+        return false;
+    }
+    return prevKeys.every(k =>
+        k === 'componentPath'
+            ? prev[k] === next[k] ||
+              (prev[k].length === next[k].length &&
+                  prev[k].every((seg: any, i: number) => seg === next[k][i]))
+            : prev[k] === next[k]
+    );
+};
+
+const MemoizedDashWrapper = React.memo(DashWrapper, sameWrapperProps);
+
+export default MemoizedDashWrapper;
