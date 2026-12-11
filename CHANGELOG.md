@@ -11,6 +11,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - [#4235](https://github.com/plotly/dash/pull/4235) Fix FastAPI deep links for mounted Dash apps and disabled or repeated lifespans. Apps sharing a server respect their URL prefixes, and explicit routes take precedence even when added after startup. Fixes [#4234](https://github.com/plotly/dash/issues/4234).
 - [#4196](https://github.com/plotly/dash/pull/4196) Fix `use_pages=True` crashing with `AttributeError` in Jupyter, where the `__main__` module has no `__file__`. Fixes [#3132](https://github.com/plotly/dash/issues/3132).
 - [#4196](https://github.com/plotly/dash/pull/4196) Fix pages `redirect_from` returning 404 behind a proxy that strips `requests_pathname_prefix` (Dash Enterprise workspaces), and redirecting to a doubled prefix with `url_base_pathname`. Fixes [#3549](https://github.com/plotly/dash/issues/3549).
+- [#4258](https://github.com/plotly/dash/pull/4258) Fix `dash._utils.OrderedSet` raising on `discard()` of a missing element and taking a single iterable argument as one element, which broke the `MutableSet` mixin operators (`|`, `&`, `-`, `^` and the in-place forms). The constructor now takes an iterable like `set()`, and membership operations are O(1).
 
 ## [4.5.2] - 2026-11-27
 

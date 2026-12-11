@@ -62,3 +62,17 @@ def test_ordered_set_difference_and_intersection():
     assert list(ordered - {2}) == [1, 3]
     assert list(ordered & {2, 3}) == [2, 3]
     assert list(ordered | {3, 4}) == [1, 2, 3, 4]
+
+
+def test_ordered_set_binary_operators_preserve_order():
+    # The Set mixins build their result with cls(iterable); under the old
+    # varargs constructor that produced a one-element set holding a generator.
+    union = OrderedSet([1, 2]) | OrderedSet([3])
+    assert isinstance(union, OrderedSet)
+    assert list(union) == [1, 2, 3]
+
+    assert list(OrderedSet([3, 1]) | OrderedSet([2])) == [3, 1, 2]
+    # The mixins iterate the right operand for &, so its order wins.
+    assert list(OrderedSet([3, 1, 2]) & OrderedSet([1, 3])) == [1, 3]
+    assert list(OrderedSet([3, 1, 2]) - OrderedSet([1])) == [3, 2]
+    assert list(OrderedSet([1, 2]) ^ OrderedSet([2, 3])) == [1, 3]
