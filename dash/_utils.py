@@ -287,18 +287,16 @@ def gen_salt(chars):
 
 class OrderedSet(abc.MutableSet):
     def __init__(self, iterable=None):
-        self._data = []
-        if iterable is not None:
-            for i in iterable:
-                self.add(i)
+        # A dict keeps insertion order and makes add/discard/__contains__ O(1);
+        # the registry in development.base_component grows with every imported
+        # component, so a list made construction quadratic.
+        self._data = dict.fromkeys(() if iterable is None else iterable)
 
     def add(self, value):
-        if value not in self._data:
-            self._data.append(value)
+        self._data[value] = None
 
     def discard(self, value):
-        if value in self._data:
-            self._data.remove(value)
+        self._data.pop(value, None)
 
     def __contains__(self, x):
         return x in self._data
