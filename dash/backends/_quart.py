@@ -211,8 +211,12 @@ class QuartDashServer(BaseDashServer[Quart]):
         async def _prevent_update(_):
             return "", 204
 
+    def setup_backend(self, dash_app: Dash):
+        # Registered here rather than in register_error_handlers to reach
+        # dash_app.logger: the 404 body is empty, so the log is the only hint.
         @self.server.errorhandler(InvalidResourceError)
-        async def _invalid_resource(_):
+        async def _invalid_resource(err):
+            dash_app.logger.warning("%s", err)
             return "", 404
 
     def _html_response_wrapper(self, view_func: _t.Callable[..., _t.Any] | str):

@@ -352,6 +352,7 @@ class DashMiddleware:  # pylint: disable=too-few-public-methods
         if isinstance(error, PreventUpdate):
             response = Response(status_code=204)
         elif isinstance(error, InvalidResourceError):
+            self.dash_app.logger.warning("%s", error)
             response = Response(status_code=404)
         elif isinstance(error, HTTPException):
             response = JSONResponse(

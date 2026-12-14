@@ -121,8 +121,12 @@ class FlaskDashServer(BaseDashServer[Flask]):
         def _handle_error(_):
             return "", 204
 
+    def setup_backend(self, dash_app: Dash):
+        # Registered here rather than in register_error_handlers to reach
+        # dash_app.logger: the 404 body is empty, so the log is the only hint.
         @self.server.errorhandler(InvalidResourceError)
-        def _invalid_resources_handler(_):
+        def _invalid_resources_handler(err):
+            dash_app.logger.warning("%s", err)
             return "", 404
 
     def _get_traceback(self, secret, error: Exception):

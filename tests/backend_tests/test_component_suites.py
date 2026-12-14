@@ -4,6 +4,7 @@ an unregistered package or path is a 404, and a real server error stays a 500.
 See https://github.com/plotly/dash/issues/4211
 """
 import asyncio
+import logging
 
 import pytest
 
@@ -63,14 +64,23 @@ def test_registered_resource_is_served(backend):
     ],
     ids=["unknown-package", "unknown-path", "unknown-fingerprinted-path"],
 )
-def test_unregistered_resource_is_404(backend, path, debug):
+def test_unregistered_resource_is_404(backend, path, debug, caplog):
     app = make_app(backend)
     if debug:
         app.enable_dev_tools(debug=True, dev_tools_hot_reload=False)
-    status, body = get(app, path)
+    with caplog.at_level(logging.WARNING, logger=app.logger.name):
+        status, body = get(app, path)
     assert status == 404
     # The request must not be echoed: Flask and Quart would serve it as HTML.
     assert "not_registered" not in body
+    # The reason goes to the server log instead, for component authors.
+    warnings = [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == app.logger.name and r.levelno == logging.WARNING
+    ]
+    assert len(warnings) == 1
+    assert "not_registered" in warnings[0]
 
 
 def test_server_error_is_still_500(backend, monkeypatch):
