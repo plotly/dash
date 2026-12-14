@@ -32,6 +32,7 @@ def load_dash_env_vars():
                 "DASH_SILENCE_ROUTES_LOGGING",
                 "DASH_DISABLE_VERSION_CHECK",
                 "DASH_PRUNE_ERRORS",
+                "DASH_VALIDATE_CALLBACKS",
                 "DASH_COMPRESS",
                 "DASH_MCP_ENABLED",
                 "DASH_MCP_PATH",

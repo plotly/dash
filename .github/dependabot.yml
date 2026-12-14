@@ -224,7 +224,9 @@ updates:
         update-types: ["version-update:semver-major"]
       # dash-jupyterlab supports JupyterLab 3 and 4 via a wide range;
       # Dependabot narrows it to the latest 4.x and the lockfile bump breaks tsc.
+      # @lumino 1 is JupyterLab 3's, so keep its range wide too.
       - dependency-name: "@jupyterlab/*"
+      - dependency-name: "@lumino/*"
       # react-docgen is pinned for legacy metadata extraction (extract-meta.js uses
       # the react-docgen 5 API) and must never be updated.
       - dependency-name: "react-docgen"
