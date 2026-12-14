@@ -379,7 +379,7 @@ def validate_js_path(registered_paths, package_name, path_in_package_dist):
         raise exceptions.InvalidResourceError(
             dedent(
                 f"""
-                Error loading dependency. "{package_name}" is not a registered library.
+                Error loading dependency. {package_name!r} is not a registered library.
                 Registered libraries are:
                 {list(registered_paths.keys())}
                 """
@@ -390,8 +390,8 @@ def validate_js_path(registered_paths, package_name, path_in_package_dist):
         raise exceptions.InvalidResourceError(
             dedent(
                 f"""
-                "{package_name}" is registered but the path requested is not valid.
-                The path requested: "{path_in_package_dist}"
+                {package_name!r} is registered but the path requested is not valid.
+                The path requested: {path_in_package_dist!r}
                 List of registered paths: {registered_paths}
                 """
             ).strip()
