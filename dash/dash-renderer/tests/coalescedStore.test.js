@@ -27,4 +27,16 @@ describe('coalescedStore', () => {
         await Promise.resolve();
         expect(calls).to.equal(0);
     });
+
+    it('flush notifies right away, and only once per burst', async () => {
+        const store = coalescedStore(counter());
+        const seen = [];
+        store.subscribe(() => seen.push(store.getState()));
+        store.dispatch({type: 'inc'});
+        store.flush();
+        expect(seen).to.deep.equal([1]);
+        store.flush();
+        await Promise.resolve();
+        expect(seen).to.deep.equal([1]);
+    });
 });

@@ -22,7 +22,7 @@ import {
     mapObjIndexed,
     type
 } from 'ramda';
-import {useSelector, useDispatch, batch} from 'react-redux';
+import {useSelector, useDispatch, useStore, batch} from 'react-redux';
 
 import ComponentErrorBoundary from '../components/error/ComponentErrorBoundary.react';
 import {DashLayoutPath, UpdatePropsPayload} from '../types/component';
@@ -50,6 +50,7 @@ import {
 } from './selectors';
 import CheckedComponent from './CheckedComponent';
 import {DashContextProvider} from './DashContext';
+import {CoalescedStore} from '../utils/coalescedStore';
 
 type DashWrapperProps = {
     /**
@@ -84,6 +85,7 @@ function DashWrapper({
     ...extras
 }: DashWrapperProps) {
     const dispatch = useDispatch();
+    const store = useStore() as Partial<CoalescedStore<any>>;
     const memoizedKeys: MutableRefObject<MemoizedKeysType> = useRef({});
     const newRender = useRef(false);
     const freshRenders = useRef(0);
@@ -206,6 +208,9 @@ function DashWrapper({
                 );
             });
         });
+        // A controlled input must re-render before its event handler returns,
+        // or React restores the old value and the caret jumps to the end.
+        store.flush?.();
     };
 
     const createContainer = useCallback(
