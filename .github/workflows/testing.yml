@@ -35,7 +35,7 @@ jobs:
 
       - name: Detect changed files for table tests
         id: filter # Give an ID to this step to reference its outputs
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad  # v3.0.4
         with:
           # Every job installs from requirements/ and setup.py and runs under
           # the shared lint and pytest config, so a change there must run every
@@ -141,7 +141,7 @@ jobs:
       # whether anything outside frontend (or Python) sources changed.
       - name: Detect which runtimes the change touches
         id: runtimes
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad  # v3.0.4
         with:
           predicate-quantifier: 'every'
           filters: |
