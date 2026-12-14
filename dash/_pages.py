@@ -8,6 +8,7 @@ import sys
 from fnmatch import fnmatch
 from os.path import isfile, join
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs
 
 from . import _validate
@@ -17,7 +18,7 @@ from ._get_paths import app_get_relative_path, get_relative_path
 from ._utils import AttributeDict, get_root_path
 
 CONFIG = AttributeDict()
-PAGE_REGISTRY = collections.OrderedDict()
+PAGE_REGISTRY: collections.OrderedDict[str, dict[str, Any]] = collections.OrderedDict()
 
 
 def _infer_image(module):
@@ -93,7 +94,11 @@ def _module_name_is_package(module_name):
 
 
 def _path_to_module_name(path):
-    return str(path).replace(".py", "").strip(os.sep).replace(os.sep, ".")
+    path = str(path)
+    if os.altsep:
+        # On Windows a folder given as "app/pages" mixes "/" with "\\"
+        path = path.replace(os.altsep, os.sep)
+    return path.replace(".py", "").strip(os.sep).replace(os.sep, ".")
 
 
 def _infer_module_name(page_path):
