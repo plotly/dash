@@ -205,8 +205,9 @@ class _Hooks:
 
         The function receives the exception, the same way as the app
         ``on_error`` argument. It runs after the app ``on_error`` handler
-        if one is set. A value returned by either is used as the callback
-        output, the app handler result taking precedence.
+        if one is set. If the app handler returns a value, that value is used
+        as the output. Otherwise the value returned by the last error hook
+        to run is used, and values returned by earlier hooks are dropped.
 
         Example::
 

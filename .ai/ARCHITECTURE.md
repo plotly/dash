@@ -1613,8 +1613,6 @@ app = Dash(__name__, meta_tags=[
 # <meta name="description" content="Safe &quot;&lt;content&gt;&quot;">
 ```
 
-Tests: `test_inin005` to `test_inin007` in `tests/integration/test_integration.py`, `test_pala002`/`test_pala003` in `tests/integration/multi_page/test_pages_layout.py`.
-
 ### Key Files
 
 - `dash/dash-renderer/src/utils/clientsideFunctions.ts` - URL sanitization (`clean_url`)

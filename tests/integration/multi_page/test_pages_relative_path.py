@@ -97,7 +97,6 @@ def test_pare003_absolute_path(dash_duo, clear_pages_state):
     "prefixes,source,target",
     [
         ({"url_base_pathname": "/app/"}, "/app/home", "/app/overview"),
-        # The DE workspace proxy strips requests_pathname_prefix before the server.
         (
             {"routes_pathname_prefix": "/", "requests_pathname_prefix": "/ws/abc/"},
             "/home",
