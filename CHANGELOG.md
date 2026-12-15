@@ -5,6 +5,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ## [UNRELEASED]
 
 ### Fixed
+- [#4067](https://github.com/plotly/dash/pull/4067) Fix slow serialization of callback responses and layouts that hold a component, figure or `pd.Timestamp`. Fixes [#4065](https://github.com/plotly/dash/issues/4065).
 - [#4216](https://github.com/plotly/dash/pull/4216) A request for an unregistered package or file under `/_dash-component-suites/` now returns 404 instead of 500 on the Flask, Quart and FastAPI backends. The error is raised as `InvalidResourceError` instead of `DependencyException`. Fixes [#4211](https://github.com/plotly/dash/issues/4211).
 - [#4218](https://github.com/plotly/dash/pull/4218) Fix `pages_folder` written with `/` on Windows, such as `"src/pages"`, giving wrong page module names and paths. Fixes [#4217](https://github.com/plotly/dash/issues/4217).
 - [#4220](https://github.com/plotly/dash/pull/4220) Fix the `DASH_VALIDATE_CALLBACKS` environment variable being ignored, although `Dash.run` and `Dash.enable_dev_tools` document it for `dev_tools_validate_callbacks`. Fixes [#4219](https://github.com/plotly/dash/issues/4219).

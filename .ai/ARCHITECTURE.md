@@ -33,6 +33,7 @@ app.layout = html.Div([
 - **Static layout**: Assigned directly as a component tree
 - **Dynamic layout**: Assigned as a function that returns components (called on each page load, useful for per-session state)
 - Layout is serialized to JSON and sent to the React frontend via `/_dash-layout`
+- Every payload (layout, callback responses, stream frames) goes through `dash._utils.to_json` (`dash/_json.py`): orjson with a `default=` hook when installed, otherwise msgspec (optional, from `dash[shared_storage]`), so only values the encoder can't take (components, figures, pandas/numpy values) are converted. With neither installed, or for anything the encoder fails on, plotly's `to_json_plotly` does the work, keeping plotly's output and errors. orjson's numpy support only gets numeric arrays and datetime64 arrays with no `NaT` and no sub-microsecond values (it writes `NaT` as a date in 1677 and drops nanoseconds); other datetime64 arrays go through plotly's conversion. plotly < 5.15, orjson < 3.9 and msgspec < 0.17 are skipped in favor of the next option. With msgspec and no orjson, the output is more permissive than orjson and plotly: a timezone-aware UTC `datetime` comes out as `...Z`, not `+00:00`, and sets, bytes (base64), `timedelta` and `np.timedelta64` serialize instead of raising, so `_validate` no longer flags them. A `go.Figure` still pays `to_dict()`'s deepcopy (#4065).
 - Components can contain other components via `children` prop
 - Component IDs can be strings or dicts (for pattern-matching callbacks)
 
