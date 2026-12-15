@@ -1,1 +1,1 @@
-msgspec
+msgspec>=0.17.0

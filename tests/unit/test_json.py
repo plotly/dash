@@ -3,6 +3,7 @@ import decimal
 import importlib
 import json
 import sys
+import types
 
 import numpy as np
 import pandas as pd
@@ -95,11 +96,26 @@ def test_json003_datetime_series_with_nat(engine):
 
 @pytest.mark.parametrize(
     "value",
-    [object(), 1j, {(1, 2): 1}, {"a": [{(1,): 2}]}, {decimal.Decimal("1.5"): 1}],
+    [object(), 1j, {(1, 2): 1}, {"a": [{(1,): 2}]}],
 )
 def test_json004_unserializable_raises_type_error(engine, value):
     with pytest.raises(TypeError):
         to_json({"v": value})
+
+
+def test_json008_decimal_dict_key(engine):
+    value = {"v": {decimal.Decimal("1.5"): 1}}
+    msgspec = dash_json.msgspec
+    if (
+        engine == "json"
+        and msgspec is not None
+        and _version(msgspec.__version__) >= (0, 23)
+    ):
+        # msgspec 0.23 quotes Decimal keys, earlier versions write invalid JSON
+        assert json.loads(to_json(value)) == {"v": {"1.5": 1}}
+    else:
+        with pytest.raises(TypeError):
+            to_json(value)
 
 
 @pytest.mark.parametrize(
@@ -110,6 +126,10 @@ def test_json005_non_finite_values_are_null(engine, value):
     if engine.startswith("orjson") and isinstance(value, np.datetime64):
         pytest.skip("orjson writes NaT, as plotly does")
     assert json.loads(to_json({"v": [value]})) == {"v": [None]}
+
+
+def _version(text):
+    return tuple(int(part) for part in text.split(".")[:2])
 
 
 def test_json006_circular_values_raise_value_error(engine):
@@ -132,3 +152,88 @@ def test_json007_imports_without_msgspec(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(dash_json)
+
+
+@pytest.mark.parametrize(
+    "x",
+    [
+        ["2024-01-01T00:00:00.123456001", "2024-01-01T00:00:00.123456999"],
+        ["2024-01-01", "NaT"],
+        ["2024-01-01", "2024-01-01T00:00:00.123456"],
+    ],
+    ids=["nanoseconds", "nat", "microseconds"],
+)
+@pytest.mark.parametrize("with_component", [False, True])
+def test_json009_datetime64_arrays_keep_their_values(engine, x, with_component):
+    x = np.array(x, dtype="datetime64[ns]")
+    payload = {"x": x, "f": go.Figure(go.Scatter(x=x))}
+    if with_component:
+        payload["d"] = html.Div("ok")
+    payload["s"] = x[-1]
+    out = json.loads(to_json(payload))
+    sent_values = [out["x"], out["f"]["data"][0]["x"]]
+    if engine != "json-no-msgspec":
+        # plotly's json engine writes a datetime64[ns] scalar as an integer
+        sent_values.append([out["s"]])
+    for sent in sent_values:
+        assert pd.DatetimeIndex(pd.to_datetime(sent, format="ISO8601")).equals(
+            pd.DatetimeIndex(x[-len(sent) :])
+        )
+
+
+def _reload_with(monkeypatch, check):
+    try:
+        module = importlib.reload(dash_json)
+        check(module)
+    finally:
+        monkeypatch.undo()
+        importlib.reload(dash_json)
+
+
+def test_json010_plotly_before_5_15_uses_plotly(monkeypatch):
+    old_plotly = types.ModuleType("plotly.io._json")
+    old_plotly.__dict__.update(
+        (k, v) for k, v in vars(pio._json).items() if k not in ("_safe", "_swap_orjson")
+    )
+    monkeypatch.setitem(sys.modules, "plotly.io._json", old_plotly)
+    payload = {"v": VALUES["component"], "t": VALUES["timestamp"]}
+
+    def check(module):
+        assert module._safe is None
+        assert module.to_json(payload) == to_json_plotly(payload)
+
+    _reload_with(monkeypatch, check)
+
+
+def test_json011_msgspec_before_0_17_is_not_used(monkeypatch):
+    msgspec = pytest.importorskip("msgspec")
+    encoder = msgspec.json.Encoder
+
+    def old_encoder(**kwargs):
+        if "decimal_format" in kwargs:
+            raise TypeError("unexpected keyword argument")
+        return encoder(**kwargs)
+
+    monkeypatch.setattr(msgspec.json, "Encoder", old_encoder)
+    monkeypatch.setattr(pio.json.config, "default_engine", "json")
+    payload = {"v": VALUES["component"], "t": VALUES["timestamp"]}
+
+    def check(module):
+        assert module.msgspec is None
+        assert module.to_json(payload) == to_json_plotly(payload)
+
+    _reload_with(monkeypatch, check)
+
+
+def test_json012_orjson_without_fragment_is_not_used(monkeypatch):
+    orjson = pytest.importorskip("orjson")
+    monkeypatch.delattr(orjson, "Fragment")
+    monkeypatch.setattr(dash_json, "msgspec", None)
+    monkeypatch.setattr(pio.json.config, "default_engine", "orjson")
+    calls = []
+    monkeypatch.setattr(
+        dash_json, "to_json_plotly", lambda v: calls.append(v) or to_json_plotly(v)
+    )
+    payload = {"v": VALUES["component"]}
+    assert to_json(payload) == to_json_plotly(payload)
+    assert calls == [payload]

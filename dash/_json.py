@@ -8,6 +8,8 @@ the values it cannot take itself: orjson when installed, otherwise msgspec
 either fails on, plotly does the work, so the output and the errors stay
 plotly's.
 """
+import functools
+
 try:
     import msgspec
 except ImportError:
@@ -16,12 +18,15 @@ except ImportError:
 # pylint: disable-next=import-error
 from _plotly_utils.optional_imports import get_module  # type: ignore[import-untyped]
 from plotly.io._json import (  # type: ignore[import-untyped]
-    _safe,
-    _swap_orjson,
     clean_to_json_compatible,
     config,
     to_json_plotly,
 )
+
+try:
+    from plotly.io._json import _safe, _swap_orjson  # type: ignore[import-untyped]
+except ImportError:  # plotly < 5.15
+    _safe = None
 
 
 def _modules():
@@ -49,7 +54,40 @@ def _convert(value, native):
     return cleaned
 
 
-def _orjson_default(value):
+def _orjson_numpy_default(value):
+    return _convert(value, native=True)
+
+
+_ORJSON_DATETIME_UNITS = ("Y", "M", "W", "D", "h", "m", "s", "ms", "us", "ns")
+
+
+def _orjson_takes(np, value):
+    kind = value.dtype.kind
+    if kind in "biuf":
+        return True
+    if kind != "M":
+        return False
+    # orjson writes NaT as a date in 1677 and drops nanoseconds
+    unit = np.datetime_data(value.dtype)[0]
+    if unit not in _ORJSON_DATETIME_UNITS or np.isnat(value).any():
+        return False
+    return unit != "ns" or not (value.view("i8") % 1000).any()
+
+
+def _orjson_default(orjson, value):
+    np = get_module("numpy", should_load=False)
+    if (
+        np is not None
+        and isinstance(value, (np.ndarray, np.generic))
+        and _orjson_takes(np, value)
+    ):
+        return orjson.Fragment(
+            orjson.dumps(
+                value,
+                default=_orjson_numpy_default,
+                option=orjson.OPT_SERIALIZE_NUMPY,
+            )
+        )
     return _convert(value, native=True)
 
 
@@ -80,9 +118,13 @@ def _msgspec_hook(value):
 
 
 if msgspec is not None:
-    _msgspec_encoder = msgspec.json.Encoder(
-        enc_hook=_msgspec_hook, decimal_format="number"
-    )
+    try:
+        _msgspec_encoder = msgspec.json.Encoder(
+            enc_hook=_msgspec_hook, decimal_format="number"
+        )
+    except TypeError:  # msgspec < 0.17
+        msgspec = None  # type: ignore[assignment]
+if msgspec is not None:
     _ENCODE_ERRORS: tuple = (
         TypeError,
         ValueError,
@@ -95,24 +137,29 @@ else:
 
 
 def to_json(value):
+    if _safe is None:
+        return to_json_plotly(value)
     orjson = (
         get_module("orjson", should_load=True)
         if config.default_engine != "json"
         else None
     )
+    if orjson is not None and not hasattr(orjson, "Fragment"):  # orjson < 3.9
+        orjson = None
     if orjson is None and msgspec is None:
         return to_json_plotly(value)
     try:
         if orjson is not None:
             out = orjson.dumps(
                 value,
-                default=_orjson_default,
-                option=orjson.OPT_NON_STR_KEYS | orjson.OPT_SERIALIZE_NUMPY,
+                default=functools.partial(_orjson_default, orjson),
+                option=orjson.OPT_NON_STR_KEYS,
             )
         else:
             out = _msgspec_encoder.encode(value)
-            # msgspec writes Decimal as is, so a NaN or Infinity value or a
-            # Decimal dict key gives invalid JSON. Checking the syntax is cheap.
+            # msgspec writes Decimal as is, so a NaN or Infinity value (and
+            # before 0.23 a Decimal dict key) gives invalid JSON. Checking the
+            # syntax is cheap.
             msgspec.json.decode(out, type=msgspec.Raw)
     except _ENCODE_ERRORS:
         return to_json_plotly(value)
