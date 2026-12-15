@@ -249,23 +249,21 @@ function cleanOutputProp(property: string) {
     return property.split('@')[0];
 }
 
-function patchedResultFields(patchedOutputs: PatchedOutputs) {
-    return keys(patchedOutputs).length ? {patchedOutputs} : {};
-}
-
-// When the Layout may have changed, run each output through parsePatchProps against
-// the current layout, recording a PatchAnalysis for each output that
-// returned a Patch. Shared by the clientside and serverside result paths
-function applyPatchedOutputs(
+// Run each output through parsePatchProps against the current layout,
+// recording a PatchAnalysis for each output that returned a Patch.
+export function applyPatchedOutputs(
     outputs: any,
     paths: any,
     currentLayout: any,
-    data: any
+    data: CallbackResponse
 ) {
     const patchedOutputs: PatchedOutputs = {};
     flatten(outputs).forEach((out: any) => {
         const propName = cleanOutputProp(out.property);
         const outputPath = getPath(paths, out.id);
+        if (!outputPath) {
+            return;
+        }
         const idStr = stringifyId(out.id);
         const dataPath = [idStr, propName];
         const outputValue = path(dataPath, data);
@@ -1248,19 +1246,9 @@ export function executeCallback(
                             config,
                             payload
                         );
-                        // Layout may have changed
-                        //  Run every output through parsePatchProps against the current layout
-                        const {data: patchedData, patchedOutputs} =
-                            applyPatchedOutputs(
-                                outputs,
-                                paths,
-                                getState().layout,
-                                data
-                            );
                         return {
-                            data: patchedData,
-                            payload,
-                            ...patchedResultFields(patchedOutputs)
+                            data,
+                            payload
                         };
                     } catch (error: any) {
                         return {error, payload};
@@ -1383,16 +1371,6 @@ export function executeCallback(
                         if (newHeaders) {
                             dispatch(addHttpHeaders(newHeaders));
                         }
-                        // Layout may have changed.
-                        // Run parsePatchProps against the current layout
-                        const {data: patchedData, patchedOutputs} =
-                            applyPatchedOutputs(
-                                outputs,
-                                paths,
-                                getState().layout,
-                                data
-                            );
-
                         if (dynamic_creator) {
                             setTimeout(
                                 () => dispatch(requestDependencies()),
@@ -1401,9 +1379,8 @@ export function executeCallback(
                         }
 
                         return {
-                            data: patchedData,
-                            payload,
-                            ...patchedResultFields(patchedOutputs)
+                            data,
+                            payload
                         };
                     } catch (res: any) {
                         lastError = res;
