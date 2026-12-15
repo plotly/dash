@@ -168,8 +168,8 @@ def test_get_relative_path(
 @pytest.mark.parametrize(
     "requests_pathname_prefix, expected",
     [
-        (None, "/app/page2"),
-        ("/app/", "/page2"),
+        (None, "app/page2"),
+        ("/app/", "page2"),
     ],
 )
 def test_strip_relative_path(
@@ -293,7 +293,7 @@ def test_invalid_get_relative_path(prefix, partial_path):
         ),
     ],
 )
-def test_strip_relative_path(prefix, partial_path, expected):
+def test_app_strip_relative_path(prefix, partial_path, expected):
     path = app_strip_relative_path(prefix, partial_path)
     assert path == expected
 
@@ -491,6 +491,31 @@ def test_debug_mode_enable_dev_tools(empty_environ, debug_env, debug, expected):
     app = Dash()
     app.enable_dev_tools(debug=debug)
     assert app._dev_tools.ui == expected
+
+
+@pytest.mark.parametrize(
+    "validate_callbacks_env, debug, validate_callbacks, expected",
+    [
+        ("false", True, None, False),
+        ("true", False, None, True),
+        ("true", True, False, False),
+        (None, True, None, True),
+        (None, False, None, False),
+    ],
+)
+def test_validate_callbacks_enable_dev_tools(
+    empty_environ,
+    monkeypatch,
+    validate_callbacks_env,
+    debug,
+    validate_callbacks,
+    expected,
+):
+    if validate_callbacks_env:
+        monkeypatch.setenv("DASH_VALIDATE_CALLBACKS", validate_callbacks_env)
+    app = Dash()
+    app.enable_dev_tools(debug=debug, dev_tools_validate_callbacks=validate_callbacks)
+    assert app._dev_tools.validate_callbacks == expected
 
 
 def test_missing_flask_compress_raises():

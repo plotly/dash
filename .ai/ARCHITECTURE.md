@@ -670,7 +670,7 @@ Handles messages:
 - `base_url_request` → responds with JupyterLab server config
 - `show` → creates dedicated tab with IFrame widget
 
-Compatible with JupyterLab 2.x, 3.x, and 4.x.
+Shipped as a prebuilt extension (built with `@jupyterlab/builder` 3, installed to `share/jupyter/labextensions/@plotly/dash-jupyterlab`). Compatible with JupyterLab 3.x and 4.x: the `jupyterlab.sharedPackages` ranges in its `package.json` cover both majors.
 
 ### Proxy Configuration
 
@@ -700,40 +700,7 @@ Special handling for Colab:
 
 ### Dash() Constructor Parameters
 
-**Basic Setup:**
-- `name` - Application name (default: infers from `__name__`)
-- `server` - Server instance (Flask, Quart, or FastAPI) or `True` to create Flask (default: `True`)
-- `title` - Browser tab title (default: `"Dash"`)
-- `update_title` - Title during callbacks (default: `"Updating..."`)
-
-**Assets & Resources:**
-- `assets_folder` - Path to assets directory (default: `"assets"`)
-- `assets_url_path` - URL path for assets (default: `"assets"`)
-- `assets_ignore` - Regex to exclude assets (default: `""`)
-- `serve_locally` - Serve from local vs CDN (default: `True`)
-- `external_scripts` - Additional JS URLs
-- `external_stylesheets` - Additional CSS URLs
-
-**Routing:**
-- `url_base_pathname` - Base URL prefix for entire app
-- `requests_pathname_prefix` - Prefix for AJAX requests
-- `routes_pathname_prefix` - Prefix for API routes
-
-**Multi-Page:**
-- `use_pages` - Enable pages system (default: auto-detect)
-- `pages_folder` - Path to pages directory (default: `"pages"`)
-
-**Behavior:**
-- `suppress_callback_exceptions` - Skip callback validation (default: `False`)
-- `prevent_initial_callbacks` - Skip callbacks on load (default: `False`)
-- `background_callback_manager` - DiskcacheManager or CeleryManager
-- `on_error` - Global callback error handler
-- `shared_storage` - Cross-process state + pub/sub backend (default: off). Pass `LocalSharedStorage` to enable, or a `BaseSharedStorage` subclass/instance to swap. See [Shared Storage](#shared-storage).
-
-**WebSocket Callbacks:**
-- `websocket_callbacks` - Enable WebSocket for all callbacks (default: `False`). Requires FastAPI backend.
-- `websocket_allowed_origins` - List of allowed origins for WebSocket connections
-- `websocket_inactivity_timeout` - Disconnect WebSocket after inactivity period in ms (default: `300000` = 5 minutes). Set to `0` to disable.
+Read the `Dash.__init__` signature and docstring in `dash/dash.py`. They are the source of truth; a copied list here would drift.
 
 ### app.run() Parameters
 
@@ -940,7 +907,14 @@ transport and stream over HTTP, one connection per stream.
 worker races to become the single **owner** for the machine by binding a stable
 address (`AF_UNIX` on POSIX, `127.0.0.1` loopback on Windows); the winner hosts
 the engine, losers proxy over the socket. The bind *is* the lease — when the
-owner dies the address frees and a survivor re-elects. A single-process
+owner dies the address frees and a survivor re-elects. A leftover unix socket
+counts as dead only when a connect is refused, the file is gone or it is not a
+socket. An owner too busy to accept (full backlog, probe timeout) is alive:
+taking its socket over started a second, empty store at 4000 streaming
+browsers. macOS and the BSDs also refuse on a full backlog, so there a refused
+probe means dead only once the owner's pid (in the `.addr` advertisement) is
+gone. The owner listens as soon as it binds, before it recovers persisted data,
+so a starting owner queues connections instead of looking dead. A single-process
 deployment is its own owner and pays no socket overhead. Knobs: `namespace`
 (defaults to a hash of cwd + argv[0]), `buffer_size` (default 32 — small on
 purpose, since each topic retains that many arbitrary payloads; raise it for a
@@ -1007,7 +981,11 @@ multi-stream `XREAD`; a new subscription interrupts it through a private wake
 stream. Never park a blocking read in the executor per subscription: at a dozen
 open downlinks that starved every other store call in the worker (25-50% failed
 streams at 25 browsers on uvicorn `--workers 4`). Diskcache's async
-subscriptions likewise poll without blocking and sleep on the loop.
+subscriptions likewise poll without blocking and sleep on the loop. The sync
+client and each loop's client use a `BlockingConnectionPool` of 100 that waits
+up to 20s for a free connection: redis-py 8 caps a plain pool at 100 and raises
+past it, which failed 7% of streams at 2000 browsers on 4 uvicorn workers. A
+passed client keeps its own pool; the async clients built from it copy its size.
 
 ### Deployment Topology and Shared Storage
 
@@ -1510,6 +1488,18 @@ downlink sends `streamCancel: {requestId}` per stream instead;
 the same pump check picks up the per-request key. A pump that stops publishes
 a terminal `{"done": true}` so a late-reconnecting client resolves.
 
+A downlink's close reads the record (is it still mine?) and then writes it
+closed: two round trips. When the browser's next downlink opens between them,
+the stale close overwrites a live record. On a busy store that happened to
+1-2% of streams at 4000 browsers, each cancelled at 10s. The rule now: the
+newest downlink of a page owns its record (records carry `opened`). A close
+writes closed over its own record or an older downlink's. An open async
+downlink reads the record every `DOWNLINK_GRACE / 2` and writes it open again
+only when an older downlink closed it, never over an open record or a newer
+downlink's: a relay whose client vanished unnoticed must not keep the page
+alive. Its close waits for a repair in flight. `opened` is wall-clock time, so
+across hosts it assumes clocks agree to well under a round trip.
+
 **Shutdown.** ASGI servers drain in-flight responses before stopping and a
 long-lived downlink never ends by itself, so `_stream_hub` installs a
 SIGINT/SIGTERM handler (`install_stream_shutdown_handler`, at import and again
@@ -1607,16 +1597,26 @@ Talisman(app.server, content_security_policy={
 
 ### Meta Tag Sanitization
 
-Meta tag values are HTML-escaped to prevent injection:
+`Dash.index()` builds the `<meta>` tags of the index page from three sources, in this order:
+
+1. **Social media tags** (`_page_meta_tags` in `dash/_pages.py`): `description`, `twitter:*` and `og:*`. Added when `include_pages_meta=True` (the default) and the app uses pages or sets `description` or `image`. With pages, the matched page's `title`, `description` and `image` (from `register_page`) override the app values. `title` and `description` can be functions, called with the path variables. `image` is an asset filename or a URL; `image_url` on a page wins over both.
+2. **Defaults** (`Dash._generate_meta`): `X-UA-Compatible`, `charset` and `viewport`. Each is skipped when `meta_tags` already has one, so `meta_tags=[{"name": "viewport", ...}]` replaces the default.
+3. **`meta_tags`** from the constructor, as given.
+
+Duplicates are not merged: a `description` in `meta_tags` is emitted next to the generated one, not instead of it.
+
+Every tag goes through `format_tag(..., sanitize=True)` in `dash/_utils.py`, which runs attribute values through `html.escape` (quotes included), so a value cannot close the attribute or inject markup. Attribute names are not escaped and must come from trusted code. This covers `register_page` values and `twitter:url`, which is the request URL. `index_string` and `index` hooks run after this step and are not sanitized.
 
 ```python
 app = Dash(__name__, meta_tags=[
-    {"name": "description", "content": "Safe <content>"}
+    {"name": "description", "content": 'Safe "<content>"'}
 ])
+# <meta name="description" content="Safe &quot;&lt;content&gt;&quot;">
 ```
 
 ### Key Files
 
 - `dash/dash-renderer/src/utils/clientsideFunctions.ts` - URL sanitization (`clean_url`)
 - `dash/dash.py:csp_hashes()` - CSP hash generation
+- `dash/_utils.py:format_tag()` - Meta tag escaping
 - `tests/integration/security/` - Security test coverage

@@ -77,7 +77,7 @@ from .ws import (
     make_stream_frame_emitter,
     shutdown_ws_connection,
 )
-from ._utils import format_traceback_html
+from ._utils import call_after_request_hook, format_traceback_html
 
 if TYPE_CHECKING:
     from dash import Dash
@@ -211,9 +211,13 @@ class QuartDashServer(BaseDashServer[Quart]):
         async def _prevent_update(_):
             return "", 204
 
+    def setup_backend(self, dash_app: Dash):
+        # Registered here rather than in register_error_handlers to reach
+        # dash_app.logger: the 404 body is empty, so the log is the only hint.
         @self.server.errorhandler(InvalidResourceError)
         async def _invalid_resource(err):
-            return err.args[0], 404
+            dash_app.logger.warning("%s", err)
+            return "", 404
 
     def _html_response_wrapper(self, view_func: _t.Callable[..., _t.Any] | str):
         async def wrapped(*_args, **_kwargs):
@@ -261,11 +265,9 @@ class QuartDashServer(BaseDashServer[Quart]):
     def after_request(self, func: _t.Callable[[], _t.Any]):
         @self.server.after_request
         async def _after(response):
-            if func is not None:
-                result = func()
-                if inspect.iscoroutine(result):  # Allow async hooks
-                    await result
-            return response
+            if func is None:
+                return response
+            return await call_after_request_hook(func, response)
 
     def has_request_context(self) -> bool:
         if has_request_context is None:
