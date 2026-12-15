@@ -2,10 +2,10 @@
 
 This file provides guidance to GitHub Copilot when working with this repository.
 
-For detailed documentation, see the [`.ai/`](../.ai/) directory:
-- [Commands](../.ai/COMMANDS.md) - Build, test, lint
-- [Architecture](../.ai/ARCHITECTURE.md) - Backend, layout, callbacks
-- [Components](../.ai/COMPONENTS.md) - Component system, generation, resources
+For detailed documentation, see the [`.agents/`](../.agents/) directory:
+- [Build and tooling](../.agents/build-and-tooling.md) - Build, test, lint
+- [Architecture](../.agents/architecture.md) - Backend, layout, callbacks
+- [Components](../.agents/components.md) - Component system, generation, resources
 
 ## Project Overview
 

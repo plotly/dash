@@ -8,15 +8,15 @@ Dash is a Python framework for building reactive web-based data visualization ap
 
 ## Docs
 
-Deeper reference lives in `.ai/`. Open the one that covers what you're touching, don't read them all up front:
+Deeper reference lives in `.agents/`. Open the one that covers what you're touching, don't read them all up front:
 
-- `COMMANDS.md` - build, test, lint commands
-- `ARCHITECTURE.md` - backend, callbacks, pages, background callbacks, stores, async, security
-- `RENDERER.md` - frontend, crawlLayout, Redux store, clientside API
-- `COMPONENTS.md` - component system, generation, resources
-- `TESTING.md` - test framework, fixtures, patterns
-- `TROUBLESHOOTING.md` - common errors and fixes
-- `PERFORMANCE.md` - benchmark harness, profiling, and performance findings
+- `build-and-tooling.md` - build, test, lint commands
+- `architecture.md` - backend, callbacks, pages, background callbacks, stores, async, security
+- `renderer.md` - frontend, crawlLayout, Redux store, clientside API
+- `components.md` - component system, generation, resources
+- `testing.md` - test framework, fixtures, patterns
+- `troubleshooting.md` - common errors and fixes
+- `performance.md` - benchmark harness, profiling, and performance findings
 
 To find code, grep. Don't rely on a hand-kept file map, it goes stale.
 
@@ -37,6 +37,6 @@ Applies to code comments, commit messages, PR descriptions, review comments, and
 
 Before you say a change works:
 
-1. **Prove it in a running app.** Write a small repro app in the scratchpad and drive it headless with `dash_duo` (a throwaway pytest test is the practical way, see `.ai/TESTING.md`). Watch the real behavior. "The code looks right" is not done.
+1. **Prove it in a running app.** Write a small repro app in the scratchpad and drive it headless with `dash_duo` (a throwaway pytest test is the practical way, see `.agents/testing.md`). Watch the real behavior. "The code looks right" is not done.
 2. **Leave a test behind.** Any behavior change or fix needs a test that stays in the tree: an integration/acceptance test under `tests/integration/`, or a renderer test for frontend-only work. It should fail before your change and pass after. Never run the whole integration suite at once, always a specific file or `-k`.
 3. **Second-model review.** Before handing back, launch a review subagent on a different model (the Agent tool takes a `model` override, e.g. Sonnet when you're on Opus) to check the diff for correctness and cases you missed. Fold in what holds up. A fresh model catches what the author misses.

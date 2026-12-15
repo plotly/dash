@@ -1,10 +1,10 @@
 # AGENTS.md
 
-For guidance on working with this repository, see the [`.ai/`](.ai/) directory:
+For guidance on working with this repository, see the [`.agents/`](.agents/) directory:
 
-- [COMMANDS.md](.ai/COMMANDS.md) - Build, test, lint
-- [ARCHITECTURE.md](.ai/ARCHITECTURE.md) - Backend, callbacks, layout
-- [RENDERER.md](.ai/RENDERER.md) - Frontend, React, Redux
-- [COMPONENTS.md](.ai/COMPONENTS.md) - Component system
-- [TESTING.md](.ai/TESTING.md) - Testing patterns
-- [TROUBLESHOOTING.md](.ai/TROUBLESHOOTING.md) - Common issues
+- [build-and-tooling.md](.agents/build-and-tooling.md) - Build, test, lint
+- [architecture.md](.agents/architecture.md) - Backend, callbacks, layout
+- [renderer.md](.agents/renderer.md) - Frontend, React, Redux
+- [components.md](.agents/components.md) - Component system
+- [testing.md](.agents/testing.md) - Testing patterns
+- [troubleshooting.md](.agents/troubleshooting.md) - Common issues

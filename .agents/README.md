@@ -4,12 +4,12 @@ This directory contains documentation for AI coding assistants working with the 
 
 ## Quick Links
 
-- [Commands](./COMMANDS.md) - Build, test, and lint commands
-- [Architecture](./ARCHITECTURE.md) - Backend, callbacks, pages, assets, errors, background callbacks, Jupyter, config, stores, async, security
-- [Renderer](./RENDERER.md) - Frontend, crawlLayout, Redux store, clientside API, component API
-- [Components](./COMPONENTS.md) - Component generation, package structure, resource system
-- [Testing](./TESTING.md) - Testing framework, fixtures, patterns, type compliance
-- [Troubleshooting](./TROUBLESHOOTING.md) - Common errors and solutions
+- [Build and tooling](./build-and-tooling.md) - Build, test, and lint commands
+- [Architecture](./architecture.md) - Backend, callbacks, pages, assets, errors, background callbacks, Jupyter, config, stores, async, security
+- [Renderer](./renderer.md) - Frontend, crawlLayout, Redux store, clientside API, component API
+- [Components](./components.md) - Component generation, package structure, resource system
+- [Testing](./testing.md) - Testing framework, fixtures, patterns, type compliance
+- [Troubleshooting](./troubleshooting.md) - Common errors and solutions
 
 ## Project Overview
 
