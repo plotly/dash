@@ -1,48 +1,17 @@
-# Dash AI Agent Guide
+# AGENTS
 
-This directory contains documentation for AI coding assistants working with the Dash codebase.
+Guidance for coding agents that prepare pull requests against Dash. Start at the root [AGENTS.md](../AGENTS.md), which lists the rule documents in this folder and says when to read each one.
 
-## Quick Links
+## How to use these documents
 
-- [Build and tooling](./build-and-tooling.md) - Build, test, and lint commands
-- [Architecture](./architecture.md) - Backend, callbacks, pages, assets, errors, background callbacks, Jupyter, config, stores, async, security
-- [Renderer](./renderer.md) - Frontend, crawlLayout, Redux store, clientside API, component API
-- [Components](./components.md) - Component generation, package structure, resource system
-- [Testing](./testing.md) - Testing framework, fixtures, patterns, type compliance
-- [Troubleshooting](./troubleshooting.md) - Common errors and solutions
+Read the root `AGENTS.md` and `boundaries.md` at the start of every task. Read the other documents when the task reaches the topic they cover. Each document states rules, not background. Follow the links for the reason behind a rule.
 
-## Project Overview
+## Keeping this folder correct
 
-Dash is a Python framework for building reactive web-based data visualization applications. Built on Plotly.js, React, and Flask, it ties UI elements (dropdowns, sliders, graphs) directly to analytical Python code.
+These documents describe commands and paths that change over time. If you find a rule that the repository contradicts, say so in your response. Do not silently work around a stale rule.
 
-## Key Directories
+When you learn something that the next agent needs, add it here. A trap you hit once costs the next agent the same time. Keep the addition to the rule and the reason, and put it in the document that already covers the topic.
 
-```
-dash/
-├── dash/                    # Main Python package
-│   ├── dash.py              # Core Dash app class
-│   ├── _callback.py         # Callback registration/execution
-│   ├── dependencies.py      # Input/Output/State classes
-│   ├── _pages.py            # Multi-page app support
-│   ├── development/         # Component generation tools
-│   ├── dash-renderer/       # TypeScript/React frontend
-│   └── dcc/, html/, dash_table/  # Built-in components
-├── components/              # Component source packages (Lerna monorepo)
-│   ├── dash-core-components/
-│   ├── dash-html-components/
-│   └── dash-table/
-├── tests/
-│   ├── unit/                # pytest unit tests
-│   ├── integration/         # Selenium browser tests
-│   ├── compliance/          # Type checking (pyright/mypy)
-│   └── background_callback/ # Background callback tests
-└── requirements/            # Modular dependency files
-```
+Propose the update in its own pull request. A documentation change mixed into a code change hides both, and the two need different reviewers.
 
-## Code Review Conventions
-
-Emoji used in reviews:
-- `:dancer:` - Can merge
-- `:tiger2:` - Needs more tests
-- `:snake:` - Security concern
-- `:pill:` - Performance issue
+`contribution-process.md` is shared with the other Plotly repositories. Keep it identical to their copies.

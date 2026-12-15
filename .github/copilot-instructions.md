@@ -6,6 +6,15 @@ For detailed documentation, see the [`.agents/`](../.agents/) directory:
 - [Build and tooling](../.agents/build-and-tooling.md) - Build, test, lint
 - [Architecture](../.agents/architecture.md) - Backend, layout, callbacks
 - [Components](../.agents/components.md) - Component system, generation, resources
+- [Boundaries](../.agents/boundaries.md) - Actions that belong to a human, checks before a pull request
+- [Workflow](../.agents/workflow.md) - Issues, branches, CHANGELOG, pull requests
+- [Pull request checklist](../.agents/pr-checklist.md) - Items to answer before you hand the work back
+- [Code style](../.agents/code-style.md) - Formatting, generated code, comments, docstrings
+- [Writing style](../.agents/writing-style.md) - Rules for prose
+
+## Contribution Process
+
+Read [AGENTS.md](../AGENTS.md) first. It states the rules that apply to every task.
 
 ## Project Overview
 

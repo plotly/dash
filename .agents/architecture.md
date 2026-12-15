@@ -1,5 +1,30 @@
 # Architecture
 
+## Repository layout
+
+```
+dash/
+├── dash/                    # Main Python package
+│   ├── dash.py              # Core Dash app class
+│   ├── _callback.py         # Callback registration/execution
+│   ├── dependencies.py      # Input/Output/State classes
+│   ├── _pages.py            # Multi-page app support
+│   ├── backends/            # Flask, Quart, and FastAPI server backends
+│   ├── development/         # Component generation tools
+│   ├── dash-renderer/       # TypeScript/React frontend
+│   └── dcc/, html/, dash_table/  # Built-in components
+├── components/              # Component source packages (Lerna monorepo)
+│   ├── dash-core-components/
+│   ├── dash-html-components/
+│   └── dash-table/
+├── tests/
+│   ├── unit/                # pytest unit tests
+│   ├── integration/         # Selenium browser tests
+│   ├── compliance/          # Type checking (pyright/mypy)
+│   └── background_callback/ # Background callback tests
+└── requirements/            # Modular dependency files
+```
+
 ## Python Backend Framework
 
 - **`dash/dash.py`** - Main `Dash` application class (~2000 lines). Orchestrates the server backend, layout management, callback registration, routing, and asset serving. Key methods: `layout` property, `callback()`, `clientside_callback()`, `run()`.

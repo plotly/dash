@@ -8,17 +8,15 @@ Dash is a Python framework for building reactive web-based data visualization ap
 
 ## Docs
 
-Deeper reference lives in `.agents/`. Open the one that covers what you're touching, don't read them all up front:
-
-- `build-and-tooling.md` - build, test, lint commands
-- `architecture.md` - backend, callbacks, pages, background callbacks, stores, async, security
-- `renderer.md` - frontend, crawlLayout, Redux store, clientside API
-- `components.md` - component system, generation, resources
-- `testing.md` - test framework, fixtures, patterns
-- `troubleshooting.md` - common errors and fixes
-- `performance.md` - benchmark harness, profiling, and performance findings
+The table in `AGENTS.md` lists the docs in `.agents/` and says when to read each one. Open the one that covers what you're touching, don't read them all up front.
 
 To find code, grep. Don't rely on a hand-kept file map, it goes stale.
+
+## Contribution process
+
+`AGENTS.md` states the rules that apply to every task:
+
+@AGENTS.md
 
 ## Branches
 
@@ -26,12 +24,7 @@ Fixes and chores target `dev`, features target `next`. See "Which branch to targ
 
 ## Writing Style
 
-Applies to code comments, commit messages, PR descriptions, review comments, and CHANGELOG entries.
-
-- **Comments are a last resort.** The code is Python and should read on its own. Write a comment only when the code cannot explain itself: a non-obvious why, a workaround, a gotcha. Never narrate what the next line already says. If in doubt, leave it out.
-- **No em dashes or en dashes (`—` `–`).** Use a colon, comma, parentheses, or two sentences.
-- **Straight ASCII only.** Straight quotes and apostrophes (`'` `"`), no curly ones. No ellipsis character (`…`); write three periods if you really need them. No decorative unicode.
-- **Plain words.** Say the thing directly, in words most people know. No AI filler, no thesaurus vocabulary, no heavy styling. Short and to the point.
+Follow `.agents/writing-style.md` for comments, docstrings, commit messages, PR descriptions, and CHANGELOG entries. For comments in code, also follow "Comments" in `.agents/code-style.md`.
 
 ## Quality Gate
 
