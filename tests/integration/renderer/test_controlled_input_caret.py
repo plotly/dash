@@ -3,9 +3,7 @@ from dash import Dash, Input, Output, dcc, html
 
 def test_rdcc001_typing_mid_textarea_keeps_caret(dash_duo):
     app = Dash(__name__)
-    app.layout = html.Div(
-        [dcc.Textarea(id="txt", value="abcdef"), html.Div(id="out")]
-    )
+    app.layout = html.Div([dcc.Textarea(id="txt", value="abcdef"), html.Div(id="out")])
 
     @app.callback(Output("out", "children"), Input("txt", "value"))
     def echo(value):
