@@ -156,27 +156,120 @@ class BaseDashRunner:
         return self._tmp_app_path
 
 
+def _raise_in_thread(ident, exc):
+    """Inject ``exc`` into the thread ``ident``; False if it already exited."""
+    res = ctypes.pythonapi.PyThreadState_SetAsyncExc(
+        ctypes.c_ulong(ident), ctypes.py_object(exc)
+    )
+    if res > 1:
+        ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(ident), None)
+        raise SystemExit("Stopping thread failure")
+    return res == 1
+
+
+# Server threads (by ident) whose werkzeug server should be handed to them.
+_server_owners = {}
+_server_owners_lock = threading.Lock()
+_make_server_hooked = False
+
+
+def _hook_werkzeug_make_server():
+    """Wrap ``werkzeug.serving.make_server`` once so a ``KillerThread`` learns
+    which server it is running. ``run_simple`` keeps the server in a local,
+    and Flask's ``app.run`` goes through ``run_simple``. Calls from any other
+    thread pass straight through.
+    """
+    global _make_server_hooked  # pylint: disable=global-statement
+    with _server_owners_lock:
+        if _make_server_hooked:
+            return
+        try:
+            from werkzeug import serving  # pylint: disable=import-outside-toplevel
+        except ImportError:  # pragma: no cover
+            return
+        original = serving.make_server
+
+        def make_server(*args, **kwargs):
+            srv = original(*args, **kwargs)
+            with _server_owners_lock:
+                owner = _server_owners.get(threading.get_ident())
+            if owner is not None:
+                owner.attach_server(srv)
+            return srv
+
+        serving.make_server = make_server
+        _make_server_hooked = True
+
+
 class KillerThread(threading.Thread):
+    """Thread that runs a test server and can stop it.
+
+    ``kill()`` stops only what the server owns: the werkzeug server is shut
+    down, then ``SystemExit`` goes to the request handlers still running and,
+    if it has not exited, the server thread itself. Other threads started
+    while the server ran -- process-wide pool workers created by a request,
+    threads started by the test or its fixtures -- are left alone. Killing
+    those leaves pools that later tests wait on forever (#2704).
+    """
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self._old_threads = list(threading._active.keys())  # type: ignore[reportAttributeAccessIssue]; pylint: disable=W0212
+        self._server = None
+        self._owned = set()
+        self._owned_lock = threading.Lock()
 
-    def kill(self):
-        # Kill all the new threads.
-        for thread_id in list(threading._active):  # type: ignore[reportAttributeAccessIssue]; pylint: disable=W0212
-            if thread_id in self._old_threads:
-                continue
+    def _own(self, ident):
+        with self._owned_lock:
+            self._owned.add(ident)
 
-            res = ctypes.pythonapi.PyThreadState_SetAsyncExc(
-                ctypes.c_long(thread_id), ctypes.py_object(SystemExit)
-            )
-            if res == 0:
-                raise ValueError(f"Invalid thread id: {thread_id}")
-            if res > 1:
-                ctypes.pythonapi.PyThreadState_SetAsyncExc(
-                    ctypes.c_long(thread_id), None
-                )
-                raise SystemExit("Stopping thread failure")
+    def _disown(self, ident):
+        with self._owned_lock:
+            self._owned.discard(ident)
+
+    def run(self):
+        ident = threading.get_ident()
+        self._own(ident)
+        _hook_werkzeug_make_server()
+        with _server_owners_lock:
+            _server_owners[ident] = self
+        try:
+            super().run()
+        finally:
+            with _server_owners_lock:
+                _server_owners.pop(ident, None)
+            self._disown(ident)
+
+    def attach_server(self, srv):
+        """Track ``srv``'s request handler threads; called from the server thread."""
+        self._server = srv
+        handle = srv.process_request_thread
+
+        def process_request_thread(*args, **kwargs):
+            ident = threading.get_ident()
+            self._own(ident)
+            try:
+                return handle(*args, **kwargs)
+            finally:
+                self._disown(ident)
+
+        srv.process_request_thread = process_request_thread
+
+    def kill(self, timeout=3):
+        server = self._server
+        if server is not None and self.is_alive():
+            # shutdown() blocks until serve_forever() returns, and has no
+            # timeout: run it aside and bound the wait here instead.
+            threading.Thread(
+                target=server.shutdown, name="dash-test-server-shutdown", daemon=True
+            ).start()
+            self.join(timeout)
+
+        with self._owned_lock:
+            owned = list(self._owned)
+        current = threading.get_ident()
+        for ident in owned:
+            if ident != current:
+                _raise_in_thread(ident, SystemExit)
 
 
 class ThreadedRunner(BaseDashRunner):
@@ -271,11 +364,12 @@ class ThreadedRunner(BaseDashRunner):
                 loop.call_soon_threadsafe(quart_shutdown_event.set)  # type: ignore[reportOptionalMemberAccess]
             self.thread.join(timeout=self.stop_timeout)  # type: ignore[reportOptionalMemberAccess]
         else:
-            # Fall back to killing threads for Flask/other backends. Bound the
-            # join: if the injected SystemExit fails to unwind a worker stuck in
-            # a C call, an unbounded join() would block teardown forever and
-            # hang the whole test step.
-            self.thread.kill()  # type: ignore[reportOptionalMemberAccess]
+            # Flask/other backends: shut the server down and stop its own
+            # threads only (see KillerThread). Bound the join: if the injected
+            # SystemExit fails to unwind a worker stuck in a C call, an
+            # unbounded join() would block teardown forever and hang the
+            # whole test step.
+            self.thread.kill(self.stop_timeout)  # type: ignore[reportOptionalMemberAccess]
             self.thread.join(timeout=self.stop_timeout)  # type: ignore[reportOptionalMemberAccess]
             wait.until_not(self.thread.is_alive, self.stop_timeout)  # type: ignore[reportOptionalMemberAccess]
         self._app = None
