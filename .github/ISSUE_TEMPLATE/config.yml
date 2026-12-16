@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "How do I do ... ?"
+    url: https://community.plotly.com/c/dash
+    about: Ask usage questions on the Plotly Community Forum
+  - name: Stack Overflow
+    url: https://stackoverflow.com/questions/tagged/plotly-dash
+    about: Ask usage questions on Stack Overflow with the `plotly-dash` tag

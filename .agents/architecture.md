@@ -227,7 +227,7 @@ dash.get_app().backend.request_adapter()  # RequestAdapter instance
 
 ## Frontend (dash-renderer)
 
-**`dash/dash-renderer/src/`** contains the TypeScript/React frontend. See [RENDERER.md](RENDERER.md) for detailed documentation on:
+**`dash/dash-renderer/src/`** contains the TypeScript/React frontend. See [renderer.md](renderer.md) for detailed documentation on:
 
 - Layout traversal (`crawlLayout`) and `children_props`
 - Component resolution from `window[namespace][type]`

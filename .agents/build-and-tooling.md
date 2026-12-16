@@ -1,4 +1,4 @@
-# Commands
+# Build and tooling
 
 ## Initial Setup
 
@@ -45,7 +45,7 @@ cd dash/dash-renderer && renderer build
 
 ## Testing
 
-Tests use pytest with Selenium/ChromeDriver. ChromeDriver must match your Chrome version. See [TESTING.md](TESTING.md) for fixtures, patterns, and detailed documentation.
+Tests use pytest with Selenium/ChromeDriver. ChromeDriver must match your Chrome version. See [testing.md](testing.md) for fixtures, patterns, and detailed documentation.
 
 ```bash
 # Run all tests
