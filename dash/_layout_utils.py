@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Generator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, Generator, Iterator
 
 from dash import get_app
 from dash._pages import PAGE_REGISTRY
@@ -11,6 +13,50 @@ from dash.dependencies import Wildcard
 from dash.development.base_component import Component
 
 _WILDCARD_VALUES = frozenset(w.value for w in Wildcard)
+
+# The layout resolved for the request being served, set by ``layout_scope``.
+_scoped_layout: ContextVar[Any] = ContextVar("dash_scoped_layout", default=None)
+
+
+@contextmanager
+def layout_scope() -> Iterator[None]:
+    """Resolve the app layout at most once inside the ``with`` block.
+
+    ``find_component`` and ``traverse`` otherwise call ``app.get_layout()``
+    every time, which runs a function layout and the layout hooks again.
+    Serving one MCP request looks components up once per callback input, so
+    on an app with a function layout (and no ``validation_layout``) the first
+    ``tools/list`` would run that function hundreds of times.
+    """
+    if _scoped_layout.get() is not None:
+        yield
+        return
+    token = _scoped_layout.set(_Unresolved)
+    try:
+        yield
+    finally:
+        _scoped_layout.reset(token)
+
+
+class _Unresolved:
+    """Marks a ``layout_scope`` whose layout has not been resolved yet."""
+
+
+def resolve_layout() -> Any:
+    """``app.get_layout()``, which inside a ``layout_scope`` runs only once."""
+    app = get_app()
+    scoped = _scoped_layout.get()
+    if scoped is None:
+        return app.get_layout()
+    if scoped is _Unresolved:
+        scoped = app.get_layout()
+        _scoped_layout.set(scoped)
+    return scoped
+
+
+def _app_layout() -> Any:
+    """The full app layout: ``validation_layout``, else the resolved layout."""
+    return getattr(get_app(), "validation_layout", None) or resolve_layout()
 
 
 def traverse(
@@ -22,8 +68,7 @@ def traverse(
     ``dash.get_app()``, preferring ``validation_layout`` for completeness.
     """
     if start is None:
-        app = get_app()
-        start = getattr(app, "validation_layout", None) or app.get_layout()
+        start = _app_layout()
 
     yield from _walk(start, ())
 
@@ -135,8 +180,7 @@ def find_component(
         layout = _resolve_page_layout(page)
 
     if layout is None:
-        app = get_app()
-        layout = getattr(app, "validation_layout", None) or app.get_layout()
+        layout = _app_layout()
 
     for comp, _ in traverse(layout):
         if getattr(comp, "id", None) == component_id:
