@@ -779,6 +779,13 @@ def test_a11y012d_shift_tab_after_escape_or_enter(dash_duo):
     # Click dropdown, pick an option with Enter, then Shift+Tab should reach #before
     dash_duo.find_element("#dd").click()
     dash_duo.wait_for_element(".dash-dropdown-options")
+    # The search input takes focus a frame after the options appear.
+    until(
+        lambda: dash_duo.driver.execute_script(
+            "return document.activeElement.classList.contains('dash-dropdown-search');"
+        ),
+        timeout=2,
+    )
     send_keys(Keys.ARROW_DOWN)
     sleep(0.1)
     send_keys(Keys.ENTER)
