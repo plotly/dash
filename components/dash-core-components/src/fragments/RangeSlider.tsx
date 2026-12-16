@@ -287,7 +287,10 @@ export default function RangeSlider(props: RangeSliderProps) {
                                 const newValue = [newMin, value[1]];
                                 setValue(newValue);
                                 // Only update props if value is valid
-                                if (valueIsValid(newMin)) {
+                                if (
+                                    valueIsValid(newMin) &&
+                                    newMin <= value[1]
+                                ) {
                                     if (updatemode === 'drag') {
                                         setProps({
                                             value: newValue,
@@ -327,9 +330,10 @@ export default function RangeSlider(props: RangeSliderProps) {
                                     constrainToValidValue(newMin);
                                 const newValue = [constrainedMin, value[1]];
                                 setValue(newValue);
-                                if (updatemode === 'mouseup') {
-                                    setProps({value: newValue});
-                                }
+                                setProps({
+                                    value: newValue,
+                                    drag_value: newValue,
+                                });
                             }}
                             pattern="^\\d*\\.?\\d*$"
                             min={minMaxValues.min_mark}
@@ -358,7 +362,10 @@ export default function RangeSlider(props: RangeSliderProps) {
                                 newValue[newValue.length - 1] = newMax;
                                 setValue(newValue);
                                 // Only update props if value is valid
-                                if (valueIsValid(newMax)) {
+                                if (
+                                    valueIsValid(newMax) &&
+                                    (value.length < 2 || newMax >= value[0])
+                                ) {
                                     if (updatemode === 'drag') {
                                         setProps({
                                             value: newValue,
@@ -398,9 +405,10 @@ export default function RangeSlider(props: RangeSliderProps) {
                                 const newValue = [...value];
                                 newValue[newValue.length - 1] = constrainedMax;
                                 setValue(newValue);
-                                if (updatemode === 'mouseup') {
-                                    setProps({value: newValue});
-                                }
+                                setProps({
+                                    value: newValue,
+                                    drag_value: newValue,
+                                });
                             }}
                             pattern="^\\d*\\.?\\d*$"
                             min={
