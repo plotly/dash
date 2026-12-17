@@ -37,11 +37,7 @@ def test_threaded_runner_stop_is_bounded(backend):
     runner.host = "127.0.0.1"
 
     # Run stop() in a watchdog so a regression fails the assertion instead of
-    # hanging the suite. The watchdog is started BEFORE runner.start(): Flask's
-    # stop() -> thread.kill() injects SystemExit into every thread created after
-    # the KillerThread, so a watchdog spawned afterwards would kill itself.
-    # Starting it first lands it in KillerThread._old_threads, which kill() skips
-    # -- harmless for the graceful backends, which never call kill().
+    # hanging the suite.
     done = threading.Event()
     go = threading.Event()
 
