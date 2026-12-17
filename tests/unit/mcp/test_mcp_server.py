@@ -99,12 +99,6 @@ def test_mcps005_notification_returns_none():
 
 
 def _function_layout_app(n_callbacks):
-    """An app whose layout is a function, with *n_callbacks* callbacks, and the
-    list that records each time the function runs.
-
-    ``suppress_callback_exceptions`` is what leaves ``validation_layout`` unset:
-    Dash otherwise builds it once, when the layout is assigned.
-    """
     from dash import Dash, Input, Output, html
 
     runs = []
@@ -142,7 +136,6 @@ def test_mcps006_tools_list_resolves_a_function_layout_once():
 
 
 def test_mcps007_layout_scope_does_not_outlive_the_request():
-    """A layout resolved for one request is not reused by the next."""
     app, runs = _function_layout_app(2)
     runs.clear()
     from dash._layout_utils import find_component

@@ -17,20 +17,12 @@ _WILDCARD_VALUES = frozenset(w.value for w in Wildcard)
 # The layout resolved for the request being served, set by ``layout_scope``.
 _scoped_layout: ContextVar[Any] = ContextVar("dash_scoped_layout", default=None)
 
-# Marks a ``layout_scope`` whose layout has not been resolved yet.
 _Unresolved: Any = object()
 
 
 @contextmanager
 def layout_scope() -> Iterator[None]:
-    """Resolve the app layout at most once inside the ``with`` block.
-
-    ``find_component`` and ``traverse`` otherwise call ``app.get_layout()``
-    every time, which runs a function layout and the layout hooks again.
-    Serving one MCP request looks components up once per callback input, so
-    on an app with a function layout (and no ``validation_layout``) the first
-    ``tools/list`` would run that function hundreds of times.
-    """
+    """Resolve the app layout at most once inside the ``with`` block."""
     if _scoped_layout.get() is not None:
         yield
         return
@@ -54,7 +46,6 @@ def resolve_layout() -> Any:
 
 
 def _app_layout() -> Any:
-    """The full app layout: ``validation_layout``, else the resolved layout."""
     return getattr(get_app(), "validation_layout", None) or resolve_layout()
 
 
