@@ -17,6 +17,9 @@ _WILDCARD_VALUES = frozenset(w.value for w in Wildcard)
 # The layout resolved for the request being served, set by ``layout_scope``.
 _scoped_layout: ContextVar[Any] = ContextVar("dash_scoped_layout", default=None)
 
+# Marks a ``layout_scope`` whose layout has not been resolved yet.
+_Unresolved: Any = object()
+
 
 @contextmanager
 def layout_scope() -> Iterator[None]:
@@ -36,10 +39,6 @@ def layout_scope() -> Iterator[None]:
         yield
     finally:
         _scoped_layout.reset(token)
-
-
-class _Unresolved:
-    """Marks a ``layout_scope`` whose layout has not been resolved yet."""
 
 
 def resolve_layout() -> Any:
