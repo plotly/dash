@@ -5,6 +5,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ## [UNRELEASED]
 
 ### Fixed
+- [#]() Fix `dash_duo` WebGL graphs (`scattergl`, `parcoords`) not rendering in headless Chrome 159+, which no longer falls back to software WebGL without `--enable-unsafe-swiftshader`.
 - [#4216](https://github.com/plotly/dash/pull/4216) A request for an unregistered package or file under `/_dash-component-suites/` now returns 404 instead of 500 on the Flask, Quart and FastAPI backends. The error is raised as `InvalidResourceError` instead of `DependencyException`. Fixes [#4211](https://github.com/plotly/dash/issues/4211).
 - [#4218](https://github.com/plotly/dash/pull/4218) Fix `pages_folder` written with `/` on Windows, such as `"src/pages"`, giving wrong page module names and paths. Fixes [#4217](https://github.com/plotly/dash/issues/4217).
 - [#4220](https://github.com/plotly/dash/pull/4220) Fix the `DASH_VALIDATE_CALLBACKS` environment variable being ignored, although `Dash.run` and `Dash.enable_dev_tools` document it for `dev_tools_validate_callbacks`. Fixes [#4219](https://github.com/plotly/dash/issues/4219).

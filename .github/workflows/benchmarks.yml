@@ -72,9 +72,13 @@ jobs:
         run: npm run build
 
       - name: Set up Chrome and ChromeDriver
+        id: setup-chrome
         uses: browser-actions/setup-chrome@v1
         with:
           chrome-version: stable
+
+      - name: Use the installed Chrome in tests
+        run: echo "DASH_TEST_CHROMEPATH=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
 
       - name: Set up virtual display
         run: |
@@ -181,9 +185,13 @@ jobs:
         run: npm run build
 
       - name: Set up Chrome and ChromeDriver
+        id: setup-chrome
         uses: browser-actions/setup-chrome@v1
         with:
           chrome-version: stable
+
+      - name: Use the installed Chrome in tests
+        run: echo "DASH_TEST_CHROMEPATH=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
 
       - name: Set up virtual display
         run: |
