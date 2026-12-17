@@ -1,0 +1,48 @@
+name: Check PR linked issue
+
+# WARNING: pull_request_target runs with the triage app private key. Never check out or run code from the pull request in this workflow.
+# CAUTION: Keep this file name. The repository Actions policy that allows pull_request_target names this file.
+on:
+  pull_request_target:
+    types: [opened, reopened, edited]
+  # Check one pull request by hand, also one opened before start-date
+  workflow_dispatch:
+    inputs:
+      pull-request-number:
+        description: Number of the pull request to check
+        type: number
+        required: true
+      dry-run:
+        description: Log the actions and change no pull request
+        type: boolean
+        default: false
+
+concurrency:
+  group: check-pr-linked-issue-${{ github.event.pull_request.number || inputs.pull-request-number }}
+  cancel-in-progress: true
+
+# The app token does the API calls, so GITHUB_TOKEN needs no permissions
+permissions: {}
+
+jobs:
+  check-pr-linked-issue:
+    # Skip bots before the job starts, so a Dependabot pull request uses no runner
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.state == 'open' && github.event.pull_request.user.type != 'Bot')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate a triage app token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.TRIAGE_APP_ID }}
+          private-key: ${{ secrets.TRIAGE_APP_PRIVATE_KEY }}
+          permission-issues: read
+          permission-pull-requests: write
+      - uses: plotly/repo-triage/check-pr@e078151a53fac6c4c76333d85dd8d9c63a361203 # v0.2.0
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          start-date: ${{ vars.ISSUE_CHECK_START_DATE }}
+          pull-request-number: ${{ inputs.pull-request-number }}
+          dry-run: ${{ inputs.dry-run || false }}
+          # Give the same list to check-pr, stale-prs, and stale-issues
+          base-branches: dev, next
