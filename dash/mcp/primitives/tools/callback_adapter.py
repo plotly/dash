@@ -7,7 +7,6 @@ properties (tool name, params, outputs) lazily.
 from __future__ import annotations
 
 import inspect
-import json
 import typing
 from functools import cached_property
 from typing import Any, cast
@@ -22,7 +21,7 @@ from dash._layout_utils import (
     parse_wildcard_id,
 )
 from dash._grouping import flatten_grouping
-from dash._utils import clean_property_name, split_callback_id
+from dash._utils import clean_property_name, split_callback_id, stringify_id
 from dash.types import (
     CallbackDependency,
     CallbackExecutionBody,
@@ -97,14 +96,12 @@ class CallbackAdapter:
         # This determines ctx.triggered_id in the callback.
         changed = []
         for entry in inputs_with_values:
-            if isinstance(entry, dict) and entry.get("value") is not None:
-                eid = entry.get("id")
-                if isinstance(eid, dict):
+            entries = entry if isinstance(entry, list) else [entry]
+            for item in entries:
+                if isinstance(item, dict) and item.get("value") is not None:
                     changed.append(
-                        f"{json.dumps(eid, sort_keys=True)}.{entry['property']}"
+                        f"{stringify_id(item['id'])}.{item['property']}"
                     )
-                elif isinstance(eid, str):
-                    changed.append(f"{eid}.{entry['property']}")
 
         return {
             "output": self._output_id,
