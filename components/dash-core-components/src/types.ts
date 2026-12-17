@@ -447,6 +447,11 @@ export interface SliderProps extends BaseDccProps<SliderProps> {
     value?: number | null;
 
     /**
+     * A non-blank string used as the accessible label for the slider handle.
+     */
+    handle_label?: string;
+
+    /**
      * The value of the input during a drag
      */
     drag_value?: number;
@@ -538,6 +543,13 @@ export interface RangeSliderProps extends BaseDccProps<RangeSliderProps> {
      * The value of the input
      */
     value?: number[] | null;
+
+    /**
+     * Accessible labels for the slider handles, in value order.
+     * Each non-blank string is used as the corresponding handle's accessible
+     * label. Blank or missing entries use the default handle labels.
+     */
+    handle_labels?: string[];
 
     /**
      * The value of the input during a drag

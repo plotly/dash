@@ -40,6 +40,7 @@ export default function RangeSlider(props: RangeSliderProps) {
         pushable,
         count,
         reverse,
+        handle_labels,
         allow_direct_input = true,
     } = props;
 
@@ -475,11 +476,21 @@ export default function RangeSlider(props: RangeSliderProps) {
                                 const thumbClassName = `dash-slider-thumb dash-slider-thumb-${
                                     index + 1
                                 }`;
+                                const handleLabel = handle_labels?.[index];
+                                // Radix spreads thumb props after its own
+                                // fallback label, so an undefined aria-label
+                                // would remove Radix's default label.
+                                const labelProps =
+                                    typeof handleLabel === 'string' &&
+                                    handleLabel.trim()
+                                        ? {'aria-label': handleLabel}
+                                        : {};
 
                                 return (
                                     <RadixSlider.Thumb
                                         key={'thumb' + index}
                                         className={thumbClassName}
+                                        {...labelProps}
                                     >
                                         {tooltip && (
                                             <Tooltip

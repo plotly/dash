@@ -27,6 +27,7 @@ export default function Slider({
     setProps,
     value,
     drag_value,
+    handle_label,
     ...props
 }: SliderProps) {
     // This is actually a wrapper around a RangeSlider.
@@ -81,6 +82,7 @@ export default function Slider({
                 allow_direct_input={allow_direct_input}
                 value={mappedValue}
                 drag_value={mappedDragValue}
+                handle_labels={handle_label ? [handle_label] : undefined}
                 setProps={mappedSetProps}
                 {...props}
             />
