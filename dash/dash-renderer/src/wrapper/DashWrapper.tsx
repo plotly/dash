@@ -22,7 +22,7 @@ import {
     mapObjIndexed,
     type
 } from 'ramda';
-import {useSelector, useDispatch, batch} from 'react-redux';
+import {useSelector, useDispatch, useStore, batch} from 'react-redux';
 
 import ComponentErrorBoundary from '../components/error/ComponentErrorBoundary.react';
 import {DashLayoutPath, UpdatePropsPayload} from '../types/component';
@@ -50,6 +50,7 @@ import {
 } from './selectors';
 import CheckedComponent from './CheckedComponent';
 import {DashContextProvider} from './DashContext';
+import {CoalescedStore} from '../utils/coalescedStore';
 
 type DashWrapperProps = {
     /**
@@ -84,6 +85,7 @@ function DashWrapper({
     ...extras
 }: DashWrapperProps) {
     const dispatch = useDispatch();
+    const store = useStore() as Partial<CoalescedStore<any>>;
     const memoizedKeys: MutableRefObject<MemoizedKeysType> = useRef({});
     const newRender = useRef(false);
     const freshRenders = useRef(0);
@@ -106,7 +108,10 @@ function DashWrapper({
 
     // Select component and it's props, along with render hash, changed props and the reason for render
     const [component, componentProps, h, changedProps, renderType] =
-        useSelector(selectDashProps(componentPath), selectDashPropsEqualityFn);
+        useSelector(
+            useMemo(() => selectDashProps(componentPath), [componentPath]),
+            selectDashPropsEqualityFn
+        );
 
     renderComponent = component;
     renderComponentProps = componentProps;
@@ -203,6 +208,9 @@ function DashWrapper({
                 );
             });
         });
+        // A controlled input must re-render before its event handler returns,
+        // or React restores the old value and the caret jumps to the end.
+        store.flush?.();
     };
 
     const createContainer = useCallback(
@@ -211,7 +219,7 @@ function DashWrapper({
                 return renderComponent;
             }
             return (
-                <DashWrapper
+                <MemoizedDashWrapper
                     key={
                         container?.props?.id
                             ? stringifyId(container.props.id)
@@ -589,4 +597,22 @@ function DashWrapper({
     );
 }
 
-export default DashWrapper;
+// Children get a new componentPath array on every parent render, so compare
+// it by value. Everything else a parent passes is stable for an unchanged child.
+const sameWrapperProps = (prev: any, next: any) => {
+    const prevKeys = Object.keys(prev);
+    if (prevKeys.length !== Object.keys(next).length) {
+        return false;
+    }
+    return prevKeys.every(k =>
+        k === 'componentPath'
+            ? prev[k] === next[k] ||
+              (prev[k].length === next[k].length &&
+                  prev[k].every((seg: any, i: number) => seg === next[k][i]))
+            : prev[k] === next[k]
+    );
+};
+
+const MemoizedDashWrapper = React.memo(DashWrapper, sameWrapperProps);
+
+export default MemoizedDashWrapper;

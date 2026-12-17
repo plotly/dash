@@ -82,15 +82,23 @@ function determineChangedProps(
     };
 }
 
-export const selectDashProps =
-    (componentPath: DashLayoutPath) =>
-    (state: any): SelectDashProps => {
+export const selectDashProps = (componentPath: DashLayoutPath) => {
+    const strPath = stringifyPath(componentPath);
+    let lastLayout: any;
+    let lastHashes: any;
+    let last: SelectDashProps;
+    return (state: any): SelectDashProps => {
+        // Most dispatches (callback bookkeeping, loading state) touch neither,
+        // and the equality function would keep the previous selection anyway.
+        if (state.layout === lastLayout && state.layoutHashes === lastHashes) {
+            return last;
+        }
+        lastLayout = state.layout;
+        lastHashes = state.layoutHashes;
         const c = getComponentLayout(componentPath, state);
         // Layout hashes records the number of times a path has been updated.
         // sum with the parents hash (match without the last ']') to get the real hash
         // Then it can be easily compared without having to compare the props.
-        const strPath = stringifyPath(componentPath);
-
         let hash;
         if (checkDashChildrenUpdate(c)) {
             hash = determineChangedProps(state, strPath);
@@ -105,8 +113,10 @@ export const selectDashProps =
             changedProps = hash['changedProps'];
             renderType = hash['renderType'];
         }
-        return [c, c?.props, h, changedProps, renderType];
+        last = [c, c?.props, h, changedProps, renderType];
+        return last;
     };
+};
 
 export function selectDashPropsEqualityFn(
     [_, __, hash]: SelectDashProps,

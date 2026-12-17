@@ -132,12 +132,12 @@ function dominates), not the absolute ms.
 | initial_render_small (200 rows) | ~45 ms | 1.0x | fine |
 | initial_render_large (3000 rows) | ~240 ms | 1.0x | linear in node count, expected |
 | deep_nesting (120 deep) | ~27 ms | 1.0x | fine |
-| patch_append_toplevel | ~52 ms | ~2x | flat enough; residual is shared O(total) traversal |
-| patch_append_nested | ~54 ms | ~2.8x | same; the [[nested append fix]] keeps re-hydration O(appended) |
-| patch_scalar_update_large (3000) | ~80 ms | ~0.8x | flat - in-place value change |
-| callback_fanout (1 -> 300) | ~45 ms | 1.0x | fine |
+| patch_append_toplevel | ~22 ms | ~1.6x | was ~40 ms; see finding 7 |
+| patch_append_nested | ~23 ms | ~1.6x | same; the [[nested append fix]] keeps re-hydration O(appended) |
+| patch_scalar_update_large (3000) | ~30 ms | ~0.9x | was ~57 ms; see finding 7 |
+| callback_fanout (1 -> 300) | ~30 ms | 1.0x | fine |
 | callback_chain (100 deep) | ~440 ms | 1.0x | ~100 sequential dispatches; inherent |
-| wildcard_all_resolve (ALL over 400) | ~140 ms | 1.0x | was ~580 ms (O(n²)); now O(n), see below |
+| wildcard_all_resolve (ALL over 400) | ~55 ms | 1.0x | was ~580 ms, then ~140 ms; see findings 1 and 7 |
 | full_children_replace (200 -> 2000) | ~50 ms | ~3x | linear in the list it rebuilds; was ~18x (O(n^2)), see below |
 | rerender_existing_subtree (400 rows) | ~50 ms | 1.0x | was ~1200 ms (O(n^2)); see below |
 
@@ -231,3 +231,32 @@ slower there) fails the baseline gate. A prefix index would make
 it O(1) per component, but rebuilding it whenever `layoutHashes` changes costs
 about twice one scan, so it would slow down the common case of a single
 `dcc.Tabs`. An index maintained incrementally in the reducer would avoid that.
+
+### 7. Per-dispatch cost of a callback [reduced]
+
+One callback with a single output makes about 19 store updates (callback
+bookkeeping, loading state, the prop change); an `ALL` over N outputs makes
+about 2N+17. Each update used to run every mounted wrapper's selector, and a
+few reducers and dependency helpers did O(n^2) work per update. Fixes, from
+`wildcard_all_resolve` (133 -> 53 ms) down to `patch_scalar_update_large`
+(57 -> 29 ms) in a same-machine A/B:
+
+- `getReadyCallbacks` compared every input with every output
+  (`differenceBasedOnId`, 40% of `wildcard_all_resolve`); it uses a `Set` now.
+  `getAllSubsequentOutputsForCallback` and the `loading` reducer grew maps with
+  ramda `assoc`/`assocPath`, which copies the whole map on each call; they copy
+  once and then write in place.
+- `<Provider>` gets the store through `coalescedStore`, which notifies React
+  once per microtask instead of once per dispatch. Dash's own observers keep a
+  synchronous subscription to the real store.
+- `selectDashProps` returns its previous selection while `layout` and
+  `layoutHashes` are unchanged. The equality function only compares the hash,
+  so this is what react-redux kept anyway, without the work.
+- `DashWrapper` is a `React.memo` that compares `componentPath` by value, so
+  updating one child of a container no longer re-renders its siblings' wrappers.
+  The first update after mount still does: the parent switches unchanged
+  children from the mount render marker to `0`.
+
+What remains in `callback_chain` is mostly waiting on 100 sequential requests.
+The next step for the others would be notifying only the wrappers whose path
+changed, and sending one `SET_PATHS` per response instead of one per output.

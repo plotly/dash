@@ -233,7 +233,7 @@ export function getAllSubsequentOutputsForCallback(
     callback: ICallback
 ) {
     let callbacks: ICallback[] = [callback];
-    let touchedOutputs: {[key: string]: boolean} = {};
+    const touchedOutputs: {[key: string]: boolean} = {};
 
     // this traverses the graph all the way to the end
     while (callbacks.length) {
@@ -243,11 +243,7 @@ export function getAllSubsequentOutputsForCallback(
             flatten(map(cb => flatten(cb.getOutputs(paths)), callbacks))
         );
 
-        touchedOutputs = reduce(
-            (touched, o) => assoc(combineIdAndProp(o), true, touched),
-            touchedOutputs,
-            outputs
-        );
+        outputs.forEach(o => (touchedOutputs[combineIdAndProp(o)] = true));
 
         callbacks = flatten(
             map(
@@ -315,19 +311,10 @@ export const getReadyCallbacks = (
         }
     }
 
-    // Ramda.JS `difference` function is slow because it compares objects entirely
-    // This cause the following `filter` to be exponentially slow as the number of inputs or outputs grow
-    // We can optimize this by comparing only the `id+prop` part of the inputs & outputs.
-    // Original difference takes 380ms on average to compute difference between 200 inputs and 1 output.
-    // The following function takes 1-2ms on average.
-    const differenceBasedOnId = (inputs: any[], outputs: any[]): any[] =>
-        inputs.filter(
-            input =>
-                !outputs.some(
-                    output =>
-                        combineIdAndProp(input) === combineIdAndProp(output)
-                )
-        );
+    const differenceBasedOnId = (inputs: any[], outputs: any[]): any[] => {
+        const outputKeys = new Set(outputs.map(combineIdAndProp));
+        return inputs.filter(input => !outputKeys.has(combineIdAndProp(input)));
+    };
 
     // Find `requested` callbacks that do not depend on a outstanding output (as either input or state)
     // Outputs which overlap an input do not count as an outstanding output

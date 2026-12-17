@@ -11,6 +11,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - [#4235](https://github.com/plotly/dash/pull/4235) Fix FastAPI deep links for mounted Dash apps and disabled or repeated lifespans. Apps sharing a server respect their URL prefixes, and explicit routes take precedence even when added after startup. Fixes [#4234](https://github.com/plotly/dash/issues/4234).
 - [#4196](https://github.com/plotly/dash/pull/4196) Fix `use_pages=True` crashing with `AttributeError` in Jupyter, where the `__main__` module has no `__file__`. Fixes [#3132](https://github.com/plotly/dash/issues/3132).
 - [#4196](https://github.com/plotly/dash/pull/4196) Fix pages `redirect_from` returning 404 behind a proxy that strips `requests_pathname_prefix` (Dash Enterprise workspaces), and redirecting to a doubled prefix with `url_base_pathname`. Fixes [#3549](https://github.com/plotly/dash/issues/3549).
+- [#4262](https://github.com/plotly/dash/pull/4262) Speed up the renderer for callbacks and `Patch` updates: over 2x faster for pattern-matching `ALL` outputs and for updating one child of a large container.
 
 ## [4.5.2] - 2026-11-27
 
