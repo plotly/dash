@@ -1,0 +1,15 @@
+name: 'Setup Chrome'
+description: 'Install stable Chrome and export DASH_TEST_CHROMEPATH so tests use it, not the Chrome on the runner image'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Install Chrome
+      id: setup-chrome
+      uses: browser-actions/setup-chrome@v1
+      with:
+        chrome-version: stable
+
+    - name: Export Chrome path
+      shell: bash
+      run: echo "DASH_TEST_CHROMEPATH=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"

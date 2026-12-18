@@ -507,6 +507,9 @@ class Browser(DashPageMixin):
         options.add_argument("--disable-dev-shm-usage")
         options.add_argument("--no-sandbox")
         options.add_argument("--disable-gpu")
+        # Chrome no longer falls back to software WebGL on its own, so WebGL
+        # traces (scattergl, parcoords) would not render without a GPU.
+        options.add_argument("--enable-unsafe-swiftshader")
         options.add_argument("--remote-debugging-port=0")
         options.add_argument("--disable-notifications")
         options.add_argument("--disable-popup-blocking")
