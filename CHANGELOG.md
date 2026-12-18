@@ -4,6 +4,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [UNRELEASED]
 
+### Added
+- [#4257](https://github.com/plotly/dash/pull/4257) Support `DASH_HOST` and `DASH_PORT` environment variables in `Dash.run()`, taking precedence over the generic `HOST` and `PORT` variables. Fixes [#3400](https://github.com/plotly/dash/issues/3400).
+
 ### Fixed
 - [#4271](https://github.com/plotly/dash/pull/4271) Fix the first MCP `tools/list` re-running a function layout once per callback input, which took a minute on apps with many callbacks and no `validation_layout`. The layout is now resolved once per MCP request. Fixes [#4270](https://github.com/plotly/dash/issues/4270).
 - [#4216](https://github.com/plotly/dash/pull/4216) A request for an unregistered package or file under `/_dash-component-suites/` now returns 404 instead of 500 on the Flask, Quart and FastAPI backends. The error is raised as `InvalidResourceError` instead of `DependencyException`. Fixes [#4211](https://github.com/plotly/dash/issues/4211).

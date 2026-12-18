@@ -40,6 +40,8 @@ def load_dash_env_vars():
                 "DASH_SHARED_STORAGE",
                 "HOST",
                 "PORT",
+                "DASH_HOST",
+                "DASH_PORT",
             )
         }
     )
