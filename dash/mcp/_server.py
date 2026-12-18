@@ -26,6 +26,7 @@ from dash.mcp.types import (
 )
 
 from dash import get_app
+from dash._layout_utils import layout_scope
 from dash.mcp import _configure
 from dash.mcp._decorator import MCP_DECORATED_FUNCTIONS
 from dash.mcp.primitives import (
@@ -329,7 +330,8 @@ def _dispatch_mcp_message(
                 return None
             raise ValueError(f"Unknown method: {method}")
 
-        result = handler()
+        with layout_scope():
+            result = handler()
 
         response = JSONRPCResponse(
             jsonrpc="2.0",

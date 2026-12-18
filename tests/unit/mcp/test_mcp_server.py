@@ -6,7 +6,6 @@ from dash.mcp.types import LATEST_PROTOCOL_VERSION
 
 from tests.unit.mcp.conftest import _make_app, _setup_mcp
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -97,3 +96,53 @@ def test_mcps005_notification_returns_none():
         app_context.set(app)
         result = _process_mcp_message(data)
     assert result is None
+
+
+def _function_layout_app(n_callbacks):
+    from dash import Dash, Input, Output, html
+
+    runs = []
+
+    def layout():
+        runs.append(1)
+        return html.Div(
+            [html.Div(id=f"in-{i}") for i in range(n_callbacks)]
+            + [html.Div(id=f"out-{i}") for i in range(n_callbacks)]
+        )
+
+    app = Dash(__name__, suppress_callback_exceptions=True)
+    app.layout = layout
+    assert app.validation_layout is None
+    for i in range(n_callbacks):
+
+        @app.callback(
+            Output(f"out-{i}", "children"),
+            Input(f"in-{i}", "children"),
+        )
+        def _cb(value, i=i):
+            return f"{i}: {value}"
+
+    return _setup_mcp(app), runs
+
+
+def test_mcps006_tools_list_resolves_a_function_layout_once():
+    """tools/list must not re-run the layout function for every callback."""
+    app, runs = _function_layout_app(40)
+    runs.clear()
+    with app.server.test_request_context():
+        tools = _mcp(app, "tools/list")["result"]["tools"]
+    assert len([t for t in tools if t["name"].startswith("out_")]) == 40
+    assert len(runs) == 1
+
+
+def test_mcps007_layout_scope_does_not_outlive_the_request():
+    app, runs = _function_layout_app(2)
+    runs.clear()
+    from dash._layout_utils import find_component
+
+    with app.server.test_request_context():
+        _mcp(app, "tools/list")
+        before = len(runs)
+        find_component("in-0")
+        find_component("in-1")
+    assert len(runs) == before + 2
