@@ -4,7 +4,7 @@ import flaky
 
 from selenium.webdriver.common.keys import Keys
 
-from dash import Dash, html, dcc, Input, Output, State, ALL, Patch, set_props
+from dash import Dash, html, dcc, Input, Output, State, ALL, MATCH, Patch, set_props
 from dash.testing.wait import until
 
 
@@ -934,4 +934,97 @@ def test_pch008_patch_update_shared_mapping(dash_duo):
         "feb": {"retained": 2, "currency": "USD", "amount": 200},
     }
     assert json.loads(dash_duo.find_element("#common-json").text) == {"currency": "USD"}
+    assert dash_duo.get_logs() == []
+
+
+def test_pch010_delete_shifts_nested_ids_keep_working(dash_duo):
+    # Components with ids are keyed by id, so they stay mounted when a
+    # Patch delete moves their row up. Their setProps must follow the move.
+    def make_row(i):
+        return html.Div(
+            html.Div(
+                html.Div(
+                    [
+                        html.Button(f"Click {i}", id={"type": "btn", "index": i}),
+                        html.Span(id={"type": "out", "index": i}),
+                        html.Div(
+                            [
+                                html.Button(
+                                    f"Box {i}", id={"type": "box-btn", "index": i}
+                                ),
+                                html.Span(id={"type": "box-out", "index": i}),
+                            ],
+                            id={"type": "box", "index": i},
+                        ),
+                    ],
+                    id={"type": "inner", "index": i},
+                ),
+                id={"type": "middle", "index": i},
+            ),
+            id={"type": "row", "index": i},
+        )
+
+    app = Dash(__name__)
+    app.layout = html.Div(
+        [
+            html.Button("Add", id="add"),
+            html.Button("Remove first", id="remove"),
+            html.Div([make_row(0)], id="rows"),
+        ]
+    )
+
+    @app.callback(
+        Output("rows", "children"),
+        Input("add", "n_clicks"),
+        prevent_initial_call=True,
+    )
+    def add_row(n_clicks):
+        patched = Patch()
+        patched.append(make_row(n_clicks))
+        return patched
+
+    @app.callback(
+        Output("rows", "children", allow_duplicate=True),
+        Input("remove", "n_clicks"),
+        prevent_initial_call=True,
+    )
+    def remove_first(_):
+        patched = Patch()
+        del patched[0]
+        return patched
+
+    @app.callback(
+        Output({"type": "out", "index": MATCH}, "children"),
+        Input({"type": "btn", "index": MATCH}, "n_clicks"),
+        prevent_initial_call=True,
+    )
+    def on_click(n_clicks):
+        return f"clicked {n_clicks}"
+
+    @app.callback(
+        Output({"type": "box-out", "index": MATCH}, "children"),
+        Input({"type": "box-btn", "index": MATCH}, "n_clicks"),
+        prevent_initial_call=True,
+    )
+    def on_box_click(n_clicks):
+        return f"box {n_clicks}"
+
+    def by_id(kind, index):
+        return f'[id=\'{{"index":{index},"type":"{kind}"}}\']'
+
+    dash_duo.start_server(app)
+    dash_duo.wait_for_element(by_id("btn", 0))
+
+    for i in range(1, 4):
+        dash_duo.find_element("#add").click()
+        dash_duo.wait_for_element(by_id("btn", i))
+
+    for n in range(1, 4):
+        dash_duo.find_element("#remove").click()
+        until(lambda: len(dash_duo.find_elements("#rows > div")) == 4 - n, timeout=3)
+        dash_duo.find_element(by_id("btn", 3)).click()
+        dash_duo.wait_for_text_to_equal(by_id("out", 3), f"clicked {n}")
+        dash_duo.find_element(by_id("box-btn", 3)).click()
+        dash_duo.wait_for_text_to_equal(by_id("box-out", 3), f"box {n}")
+
     assert dash_duo.get_logs() == []
