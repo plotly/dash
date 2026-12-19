@@ -1,0 +1,47 @@
+name: Feature request
+description: Request a new feature for Dash
+title: "[FEATURE]: "
+labels: feature
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for your interest in Dash!
+
+        - Search the open and closed issues before you submit a new feature request. A closed issue often records the reason that an idea was declined.
+        - Search the [community forum](https://community.plotly.com/c/dash) too. The forum is also the place for questions about how to build an app.
+        - Do not open a pull request for this issue until a maintainer adds the `ready-for-pr` label. A pull request for an issue without that label will be closed.
+        - Comments must add content to the discussion. Comments such as *+1* will be deleted. Use [GitHub reactions](https://github.blog/news-insights/product-news/add-reactions-to-pull-requests-issues-and-comments/) instead.
+
+  - type: textarea
+    attributes:
+      label: Description
+      description: Describe the feature that you are requesting.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Why should this feature be added?
+      description: Describe the use case. State what you want to do as a user, and why the current features do not let you do it. Not every feature can be added, so this helps the maintainers decide what gets worked on.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Mocks/Designs
+      description: Add mocks or designs for the feature.
+
+  - type: textarea
+    attributes:
+      label: Notes
+      description: Add information that does not fit in the other sections.
+
+  - type: checkboxes
+    attributes:
+      label: Contribution
+      description: A maintainer must add the `ready-for-pr` label before anyone opens a pull request.
+      options:
+        - label: I want to open a pull request for this issue after it gets the `ready-for-pr` label
+        - label: I can review or test a pull request from someone else

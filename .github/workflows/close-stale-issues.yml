@@ -1,0 +1,39 @@
+name: Close stale issues
+
+on:
+  schedule:
+    # Pick a different minute in each repository
+    - cron: "55 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Log the actions and change no issue
+        type: boolean
+        default: true
+
+# Queue a second run instead of overlapping, so two runs never post the same message
+concurrency:
+  group: close-stale-issues
+  cancel-in-progress: false
+
+# The app token does the API calls, so GITHUB_TOKEN needs no permissions
+permissions: {}
+
+jobs:
+  close-stale-issues:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate a triage app token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.TRIAGE_APP_ID }}
+          private-key: ${{ secrets.TRIAGE_APP_PRIVATE_KEY }}
+          permission-issues: write
+      - uses: plotly/repo-triage/stale-issues@e078151a53fac6c4c76333d85dd8d9c63a361203 # v0.2.0
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          start-date: ${{ vars.ISSUE_CHECK_START_DATE }}
+          # Give the same list to check-pr, stale-prs, and stale-issues
+          base-branches: dev, next
+          dry-run: ${{ inputs.dry-run || false }}

@@ -279,3 +279,16 @@ updates:
       - dependency-name: "black"
       - dependency-name: "pylint"
       - dependency-name: "flake8"
+
+  # GitHub Actions. The other workflows pin a major tag such as `@v4`, so the
+  # allow list keeps this entry to the actions pinned to a commit SHA.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-name: "plotly/repo-triage*"
+      - dependency-name: "actions/create-github-app-token"
