@@ -1,0 +1,38 @@
+name: Check issue template
+
+# CAUTION: If you delete or rename a label that a template applies, issues from that template arrive without the label and this workflow closes them.
+on:
+  issues:
+    types: [opened]
+  # Check one issue by hand
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Number of the issue to check
+        type: number
+        required: true
+      dry-run:
+        description: Log the actions and change no issue
+        type: boolean
+        default: false
+
+# The app token does the API calls, so GITHUB_TOKEN needs no permissions
+permissions: {}
+
+jobs:
+  check-issue-template:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate a triage app token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.TRIAGE_APP_ID }}
+          private-key: ${{ secrets.TRIAGE_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: write
+      - uses: plotly/repo-triage/check-issue@e078151a53fac6c4c76333d85dd8d9c63a361203 # v0.2.0
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          issue-number: ${{ inputs.issue-number }}
+          dry-run: ${{ inputs.dry-run || false }}

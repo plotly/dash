@@ -882,16 +882,6 @@ class Dash(ObsoleteChecker):
         if config.compress:
             self.backend.enable_compression()  # type: ignore
 
-        def _handle_error(_):
-            """Handle a halted callback and return an empty 204 response."""
-            return "", 204
-
-        # To-Do add error handlers for these two scenarios
-        # add handler for halted callbacks
-        # self.backend.before_request(_handle_error)
-        # add a handler for components suites errors to return 404
-        # self.server.errorhandler(InvalidResourceError)(self._invalid_resources_handler)
-
         self.backend.register_error_handlers()
         self.backend.before_request(self._setup_server)
         self.backend.setup_backend(self)
@@ -2034,10 +2024,6 @@ class Dash(ObsoleteChecker):
                     self.css.append_css(self._add_assets_resource(path, full))  # type: ignore[reportArgumentType]
                 elif f == "favicon.ico":
                     self._favicon = path
-
-    @staticmethod
-    def _invalid_resources_handler(err):
-        return err.args[0], 404
 
     def csp_hashes(self, hash_algorithm="sha256") -> Sequence[str]:
         """Calculates CSP hashes (sha + base64) of all inline scripts, such that

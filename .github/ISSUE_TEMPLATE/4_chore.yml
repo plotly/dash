@@ -1,0 +1,38 @@
+name: Chore
+description: Track maintenance work for Dash (dependency bumps, build and CI changes, internal refactors)
+title: "[CHORE]: "
+labels: chore
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for maintenance work that does not change end-user behavior: dependency updates, build pipeline changes, CI/CD adjustments, and internal refactors.
+
+        - The maintainers usually do this work. Do not open a pull request for this issue until a maintainer adds the `ready-for-pr` label. A pull request for an issue without that label will be closed.
+        - For a user-facing problem, use the **Bug report** template. For new functionality, use the **Feature request** template.
+        - Search the open and closed issues before you open a new chore.
+
+  - type: textarea
+    attributes:
+      label: Description
+      description: Describe the update that must be made.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Why should this change be made?
+      description: Give the reason for the update.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Scope
+      description: Give the specific changes that the update needs.
+
+  - type: textarea
+    attributes:
+      label: Notes
+      description: Add information that does not fit in the other sections.

@@ -1,5 +1,61 @@
 # Contributor Guide
 
+## How do changes get made to Dash?
+
+The [contribution flowchart](#contribution-flowchart) at the end of this document shows these steps as a diagram. The basic process for adding new features or fixing bugs is as follows:
+
+1. **Discussion** - A user creates an issue to discuss the use case for the new feature or bug fix
+    - Search the open and closed issues first. A closed issue often records the reason that an idea was declined.
+    - New issues must use one of the provided templates. Those not using a template will be closed.
+    - Issues that report or request the following could be approved:
+        - A bug or regression that could affect many users
+        - A feature that will improve or expand the library
+        - A performance problem in a realistic app
+        - A documentation page or docstring that is wrong or incomplete
+    - Issues that report or request the following are usually declined:
+        - A problem that no user ran into, found only in the code or with a tool
+        - A refactor, rename, formatting change, or syntax update
+        - A typo in code comments, tests, or other text that users do not see
+    - Only a maintainer can approve an issue. Reactions and agreement from other users do not count as approval.
+    - If a maintainer adds the `needs-info` label, reply in a comment with the information. If the issue author does not reply in a set number of days, a workflow closes the issue.
+2. **Issue Approval** - Work should not begin until the plan from the discussion is approved. Maintainers will add the `ready-for-pr` label at this point.
+    - A maintainer can confirm a bug but leave the issue without the `ready-for-pr` label. Pull requests for such an issue will not be accepted until a maintainer adds the label.
+    - Anyone can work on a `ready-for-pr` issue that has no assignee
+    - To reserve an issue, comment on the issue and ask for it. A maintainer then assigns you. Only an assignee can open a pull request for an assigned issue.
+    - An issue can have more than one assignee. Any of them can work on the issue.
+    - If you can no longer work on the issue, say so in the issue so that a maintainer can assign someone else
+    - If an assignee opens no pull request for the issue in a set number of days, a workflow removes the assignee
+    - If a `ready-for-pr` issue has no assignee and no new pull request for several months, a workflow removes the label
+3. **Pull Request** - Anyone can now create a pull request for an unassigned issue. For an assigned issue, only an assignee can. Every pull request needs a linked issue. Pull requests without a linked issue will not be accepted.
+    - Open the pull request against the branch that [Which branch to target](#which-branch-to-target) names
+    - Link the issue with a [closing keyword](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/using-keywords-in-issues-and-pull-requests) in the pull request body, for example `Closes #1234`
+    - The linked issue must be open and have the `ready-for-pr` label
+    - A pull request for an issue that is assigned only to other users will be closed
+    - A workflow checks each new pull request and closes it if a check fails. Fix the problem, then ask a maintainer to reopen the pull request.
+    - The check runs again when a pull request reopens. To accept a pull request that fails the check, a maintainer must add the `skip-issue-check` label before reopening it. Otherwise the pull request will be closed again.
+    - Keep the pull request to the approved plan. Open a new issue for other changes.
+    - If a coding agent wrote the change, review the code and run the change in a Dash app before you open the pull request. See [Communicating with others](#communicating-with-others).
+4. **Review** - Maintainers will review the pull request, working with the original authors to ensure the code is ready for merging
+    - After a maintainer review, respond with a comment or a review. A push or a reaction alone does not count as a response.
+    - If the author does not respond, a workflow adds the `stale` label and posts a warning, and later closes the pull request
+
+## Communicating with others
+
+Everyone in this project talks with people, not with their tools. A human must write every comment and every review in an issue or a pull request.
+
+- An agent can write the opening post of an issue or a pull request. You are responsible for the content and should review it before submitting.
+- Write every later comment, reply, and answer to a review yourself, in your own words
+- You can use a tool to translate or proofread text that you wrote. Keep the result close to your own words.
+- Do not paste text from an agent into a comment
+- You can include supporting material that an agent produced, such as reproduction steps, a table of findings, or test output. Write the rest of the comment yourself.
+- Do not let an agent post comments for you
+- Write every review of a pull request yourself. Do not post a review that an agent wrote.
+- You are responsible for every change in your pull request, including changes that an agent wrote. Understand each change and be able to explain it yourself.
+
+## Using a coding agent
+
+If you prepare a contribution with a coding agent, point it at [AGENTS.md](AGENTS.md). That file and the [.agents](.agents/) folder state the rules an agent follows in this repository, including the steps it must leave to a human.
+
 ## Getting Started
 Glad that you decided to make your contribution in Dash. This guide provides instructions to set up and build the Dash repository and describes best practices when contributing to the Dash repository. 
 
@@ -156,7 +212,7 @@ Specific details on making changes and contributing to `dcc`, `html`, and `dash_
 
 ## Git
 
-Use the [GitHub flow](https://guides.github.com/introduction/flow/) when proposing contributions to this repository: create a branch and submit a PR against `dev` or `next`.
+Use the [GitHub flow](https://guides.github.com/introduction/flow/) when proposing contributions to this repository: create a branch and submit a PR against `dev` or `next`. Every PR links an approved issue, as [How do changes get made to Dash?](#how-do-changes-get-made-to-dash) describes.
 
 ### Which branch to target
 
@@ -235,6 +291,51 @@ Note: *You might find out that we have more integration tests than unit tests in
 ### Integration Tests
 
 We introduced the `dash.testing` feature in [Dash 1.0](https://community.plotly.com/t/announcing-dash-testing/24868). It makes writing a Dash integration test much easier. Please read the [tutorial](https://dash.plotly.com/testing) and add relevant integration tests with any new features or bug fixes.
+
+## Contribution flowchart
+
+This flowchart shows the steps in [How do changes get made to Dash?](#how-do-changes-get-made-to-dash), from a new issue to a merged pull request.
+
+```mermaid
+flowchart TD
+    A([Idea or bug]) --> B{Does an issue exist?}
+    B -- Yes --> C[Comment on the issue]
+    B -- No --> D[Open an issue from a template]
+    D --> E{Used a template?}
+    E -- No --> X1([Issue closed])
+    E -- Yes --> F[Discussion with maintainers]
+    C --> F
+    F --> G{Maintainer decision}
+    G -- Not valid or out of scope --> X2([Issue declined])
+    G -- Needs more information --> NI{Author replies?}
+    NI -- Yes --> F
+    NI -- No --> X5([Issue closed])
+    G -- Valid, not a priority now --> W["Issue stays open without ready-for-pr"]
+    W -. Maintainers revisit later .-> H
+    G -- Valid and ready --> H["Maintainer adds ready-for-pr label"]
+    H --> J{Is the issue assigned?}
+    J -- No --> M["Open a PR with Closes #N"]
+    J -- To you --> M
+    J -- Only to other users --> K([Pick another issue])
+    H -. No PR for months .-> W
+    Z([PR opened outside this process]) --> N1
+    M --> N1{Links an issue?}
+    N1 -- No --> X3([PR closed])
+    N1 -- Yes --> N2{"Issue open, with ready-for-pr?"}
+    N2 -- No --> X3
+    N2 -- Yes --> N3{Assigned only to other users?}
+    N3 -- Yes --> X3
+    N3 -- No --> O[Maintainer review]
+    O --> P{Maintainer feedback?}
+    P -- No --> R([Merged])
+    P -- Yes --> Q{Author responds?}
+    Q -- Yes --> S[Author updates the PR]
+    S --> O
+    Q -- No --> T["Stale label and warning"]
+    T --> U{Author responds?}
+    U -- Yes --> S
+    U -- No --> X4([PR closed])
+```
 
 ## Financial Contributions
 

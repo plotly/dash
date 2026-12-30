@@ -1,0 +1,35 @@
+name: Documentation
+description: Report a wrong or incomplete page in the Dash documentation, or a wrong docstring
+title: "[DOCS]: "
+labels: documentation
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for the [Dash documentation](https://dash.plotly.com/) and for the docstrings and component property descriptions in this repository.
+
+        - The source of the pages on dash.plotly.com is not in this repository. The maintainers fix those pages.
+        - Do not open a pull request for this issue until a maintainer adds the `ready-for-pr` label. A pull request for an issue without that label will be closed.
+
+  - type: input
+    attributes:
+      label: Page
+      description: Give the link to the page or the section, or the name of the function, component, or property.
+      placeholder: "https://dash.plotly.com/basic-callbacks"
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Description
+      description: Describe what is wrong or missing. Suggest the correct text if you can.
+    validations:
+      required: true
+
+  - type: checkboxes
+    attributes:
+      label: Contribution
+      description: A maintainer must add the `ready-for-pr` label before anyone opens a pull request.
+      options:
+        - label: I want to open a pull request for this issue after it gets the `ready-for-pr` label

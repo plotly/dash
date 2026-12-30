@@ -917,3 +917,14 @@ def test_dvcv017_match_input_permitted_no_output_match(dash_duo):
     wait.until(lambda: ~dash_duo.redux_state_is_loading, 2)
     dash_duo.wait_for_no_elements(dash_duo.devtools_error_count_locator)
     assert dash_duo.get_logs() == []
+
+
+def test_validate_callbacks_env_var_reaches_page_config(empty_environ, monkeypatch):
+    monkeypatch.setenv("DASH_VALIDATE_CALLBACKS", "false")
+    app = Dash(__name__)
+    app.layout = html.Div()
+    app.enable_dev_tools(debug=True, dev_tools_hot_reload=False)
+
+    page = app.server.test_client().get("/").get_data(as_text=True)
+
+    assert re.search(r'"validate_callbacks": ?false', page)

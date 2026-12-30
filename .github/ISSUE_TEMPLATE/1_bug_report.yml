@@ -1,0 +1,75 @@
+name: Bug report
+description: Report a problem that you ran into while you used Dash
+title: "[BUG]: "
+labels: bug
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for your interest in Dash!
+
+        - Search the open and closed issues before you submit a new bug report
+        - Report only a problem that you ran into while you used Dash
+        - Do not open a pull request for this issue until a maintainer adds the `ready-for-pr` label. A pull request for an issue without that label will be closed.
+        - Comments must add content to the discussion. Comments such as *+1* will be deleted. Use [GitHub reactions](https://github.blog/news-insights/product-news/add-reactions-to-pull-requests-issues-and-comments/) instead.
+
+  - type: textarea
+    attributes:
+      label: Description
+      description: Describe the problem. State what you expected and what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Impact
+      description: Describe how the bug affects you as a user. If you encountered this in your own app, state what you tried to do and what the bug stops you from doing. Or, state if you did not encounter this during normal use of the library.
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+      description: |
+        Give a minimal Dash app that causes the problem, and the steps to run it.
+
+        Use the [latest version](https://github.com/plotly/dash/releases) of Dash in your example.
+      placeholder: |
+        from dash import Dash, dcc, html, Input, Output, callback
+
+        app = Dash()
+        app.layout = html.Div([dcc.Input(id="in"), html.Div(id="out")])
+
+        @callback(Output("out", "children"), Input("in", "value"))
+        def update(value):
+            return value
+
+        app.run(debug=True)
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: Environment
+      description: Give the output of `pip list | grep dash`, and the Python version. For a problem in the browser, also give the browser, its version, and the OS.
+      placeholder: |
+        dash 4.5.2, Python 3.13, Chrome 143 on Windows 11
+
+  - type: textarea
+    attributes:
+      label: Screenshots/Video
+      description: Add screenshots or a video of the problem.
+
+  - type: textarea
+    attributes:
+      label: Notes
+      description: Add information that does not fit in the other sections.
+
+  - type: checkboxes
+    attributes:
+      label: Contribution
+      description: A maintainer must add the `ready-for-pr` label before anyone opens a pull request.
+      options:
+        - label: I want to open a pull request for this issue after it gets the `ready-for-pr` label
+        - label: I can review or test a pull request from someone else

@@ -12,9 +12,13 @@ from typing import Any
 
 from dash.mcp.types import Tool
 
-from dash import get_app
 from dash._utils import clean_property_name, split_callback_id
-from dash._layout_utils import extract_text, find_component, traverse
+from dash._layout_utils import (
+    extract_text,
+    find_component,
+    resolve_layout,
+    traverse,
+)
 from .callback_adapter import CallbackAdapter
 from .tools_callbacks import CallbackTools
 
@@ -157,7 +161,7 @@ class CallbackAdapterCollection:
         """Map component ID → list of label texts from html.Label containers
         and/or `htmlFor` associations.
         """
-        layout = get_app().get_layout()
+        layout = resolve_layout()
         if layout is None:
             return {}
 
