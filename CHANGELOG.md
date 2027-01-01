@@ -5,6 +5,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ## [UNRELEASED]
 
 ### Fixed
+- [#4294](https://github.com/plotly/dash/pull/4294) A streaming callback that ends while the stream is shutting down no longer logs `Task exception was never retrieved` for a normal `StopAsyncIteration`. Fixes [#4293](https://github.com/plotly/dash/issues/4293).
 - [#4271](https://github.com/plotly/dash/pull/4271) Fix the first MCP `tools/list` re-running a function layout once per callback input, which took a minute on apps with many callbacks and no `validation_layout`. The layout is now resolved once per MCP request. Fixes [#4270](https://github.com/plotly/dash/issues/4270).
 - [#4216](https://github.com/plotly/dash/pull/4216) A request for an unregistered package or file under `/_dash-component-suites/` now returns 404 instead of 500 on the Flask, Quart and FastAPI backends. The error is raised as `InvalidResourceError` instead of `DependencyException`. Fixes [#4211](https://github.com/plotly/dash/issues/4211).
 - [#4218](https://github.com/plotly/dash/pull/4218) Fix `pages_folder` written with `/` on Windows, such as `"src/pages"`, giving wrong page module names and paths. Fixes [#4217](https://github.com/plotly/dash/issues/4217).
