@@ -9,7 +9,11 @@ import pytest
 
 from dash import Dash, Input, Output, Patch, callback, html, no_update, set_props
 from dash._callback import GLOBAL_CALLBACK_LIST, GLOBAL_CALLBACK_MAP
-from dash._stream_hub import apump_to_storage, install_stream_shutdown_handler
+from dash._stream_hub import (
+    apump_to_storage,
+    install_stream_shutdown_handler,
+    shutdown_active_streams,
+)
 from dash._streaming import (
     StreamedCallbackResponse,
     _keepalive_frames,
@@ -707,3 +711,36 @@ def test_stcb029_websocket_flag_on_flask_still_needs_shared_storage(kwargs):
 
 def test_stcb028_http_stream_with_shared_storage_sets_up():
     _stream_app()._setup_server()  # pylint: disable=protected-access
+
+
+def test_stcb030_shutdown_does_not_leave_an_unretrieved_stopasynciteration():
+    """A stream that ends as it shuts down must not log a task exception.
+
+    The pending ``__anext__`` task can finish with StopAsyncIteration while the
+    stream is being torn down. Nothing awaits it on that path, so asyncio logged
+    "Task exception was never retrieved" for a completely normal shutdown.
+    """
+    import gc
+
+    loop = asyncio.new_event_loop()
+    messages = []
+    loop.set_exception_handler(lambda _loop, ctx: messages.append(ctx.get("message", "")))
+
+    async def scenario():
+        async def frames():
+            yield {"done": True}
+            shutdown_active_streams()
+
+        async for _ in andjson_lines(frames(), keepalive=15):
+            pass
+
+    try:
+        loop.run_until_complete(scenario())
+        # A task that finished with an unretrieved exception reports it when it
+        # is collected, so force that while our handler is still installed.
+        gc.collect()
+        loop.run_until_complete(asyncio.sleep(0))
+    finally:
+        loop.close()
+
+    assert not [m for m in messages if "never retrieved" in m], messages

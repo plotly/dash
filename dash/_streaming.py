@@ -232,8 +232,16 @@ async def _akeepalive_frames(frames, keepalive):
                 pending = None
             yield frame
     finally:
-        if pending is not None and not pending.done():
-            pending.cancel()
+        if pending is not None:
+            if not pending.done():
+                pending.cancel()
+            else:
+                # The iterator can finish while the stream is shutting down: the
+                # ``__anext__`` task then completes with StopAsyncIteration and
+                # nobody retrieves it, so asyncio logs "Task exception was never
+                # retrieved" for a normal shutdown.
+                with contextlib.suppress(BaseException):
+                    pending.exception()
 
 
 def _line(frame):
